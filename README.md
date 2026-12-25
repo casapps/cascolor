@@ -52,7 +52,7 @@ make release
 make docker
 ```
 
-See [docker/README.md](docker/README.md) for container and display forwarding details. Release artifacts are built for Linux, Windows, macOS, and FreeBSD targets.
+See [docker/README.md](docker/README.md) for container and display forwarding details. `make release` builds the supported Linux, Windows, macOS, and FreeBSD targets and writes the CycloneDX SBOM plus aggregate SHA-256 and SHA-512 manifests with them.
 
 ## License
 
