@@ -26,7 +26,7 @@ SOFTWARE.
 
 This project includes direct dependencies under the following licenses in addition to the MIT-licensed project code:
 
-- `anyhow`, `arboard`, `clap`, `clap_complete`, `csscolorparser`, `dirs`, `eframe`, `serde`, `serde_json`, and `toml`: MIT OR Apache-2.0.
+- `anyhow`, `arboard`, `clap`, `clap_complete`, `csscolorparser`, `dirs`, `eframe`, `serde`, `serde_json`, `tempfile`, and `toml`: MIT OR Apache-2.0.
 - `crossterm`: MIT.
 - `screenshots`: Apache-2.0.
 - `ratatui`: MIT OR Apache-2.0.

@@ -7,7 +7,7 @@ cascolor is a cross-platform color picker and converter for graphical desktops a
 - Choose colors with the GUI picker or terminal palette and gradient controls.
 - Inspect HEX, RGB, HSL, HSV, CMYK, Lab, LCh, Luv, XYZ, Oklab, Oklch, and named CSS colors.
 - Copy values to the clipboard and save recent colors locally.
-- Use dark, light, system, or automatic theme preferences.
+- Use dark, light, or automatic theme preferences.
 - Select GUI, TUI, or CLI mode automatically or with `--ui`.
 - Run on Linux, Windows, macOS, and FreeBSD; Linux and BSD GUI sessions support X11 and Wayland.
 
