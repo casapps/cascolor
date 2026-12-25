@@ -11,8 +11,12 @@ internal_org: casapps
 
 ## Business logic
 
-- Provide graphical and terminal experiences for selecting and inspecting colors.
-- Convert colors among common web, display, and print color formats, including HEX, RGB, HSL, HSV, CMYK, Lab, LCh, Luv, XYZ, Oklab, and named CSS colors.
+- Provide GUI, TUI, and CLI experiences for selecting and inspecting colors. Prefer the GUI on a local desktop, use the TUI in a capable interactive terminal, and use the CLI for automation and non-interactive input.
+- Convert colors among common web, display, and print formats, including HEX, RGB, HSL, HSV, CMYK, Lab, LCh, Luv, XYZ, Oklab, Oklch, and named CSS colors.
 - Let users pick colors from the screen, preview colors, copy values, and revisit recent selections.
 - Support keyboard navigation and dark, light, system, and automatic themes.
-- Support Linux, Windows, macOS, and FreeBSD.
+- Store color history and user preferences locally in the user's configuration area. Color input is untrusted and must be validated before conversion or storage.
+- Support Linux, Windows, macOS, and FreeBSD. On Linux and BSD, graphical operation supports both X11 and Wayland.
+- The application is a local client only. It does not accept inbound network connections, transmit color history, or collect telemetry.
+- No user account or elevated privilege is required for normal use.
+- The `screenshots` crate may statically bundle its D-Bus C component for desktop capture because screen picking must work across X11, Wayland, macOS, and Windows, and available pure-Rust capture alternatives do not support the full required display matrix.
