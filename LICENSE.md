@@ -31,4 +31,4 @@ This project includes direct dependencies under the following licenses in additi
 - `screenshots`: Apache-2.0.
 - `ratatui`: MIT OR Apache-2.0.
 
-The `screenshots` dependency enables desktop capture across X11, Wayland, macOS, and Windows. On Linux it uses its vendored D-Bus component.
+The `screenshots` dependency enables desktop capture across X11, Wayland, macOS, and Windows. Its Rust 1.101 compatibility and XCB dynamic-loading patches are maintained in `src/vendor/screenshots`; its upstream Apache-2.0 license is included in that directory. On Linux it uses its vendored D-Bus component and dynamically loads libxcb for X11 capture.

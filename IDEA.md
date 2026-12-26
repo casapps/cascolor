@@ -19,4 +19,5 @@ internal_org: casapps
 - Support Linux, Windows, macOS, and FreeBSD. On Linux and BSD, graphical operation supports both X11 and Wayland.
 - The application is a local client only. It does not accept inbound network connections, transmit color history, or collect telemetry.
 - No user account or elevated privilege is required for normal use.
-- The `screenshots` crate may statically bundle its D-Bus C component for desktop capture because screen picking must work across X11, Wayland, macOS, and Windows, and available pure-Rust capture alternatives do not support the full required display matrix.
+- The `screenshots` crate may statically bundle its D-Bus C component for desktop capture because screen picking must work across X11, Wayland, macOS, and Windows, and available pure-Rust capture alternatives do not support the full required display matrix. Its Linux XCB binding loads libxcb dynamically for X11 capture.
+- The project vendors `screenshots` 0.8.10 under `src/vendor/screenshots`, patches its Wayland D-Bus response types for Rust 1.101, and enables XCB's `dl` feature to avoid link-time libxcb. The upstream Apache-2.0 license remains in that directory.
