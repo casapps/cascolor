@@ -1,72 +1,43 @@
-#!/usr/bin/env bash
-# Test runner script for cascolor
-set -e
+#!/bin/sh
+# shellcheck shell=sh
+# - - - - - - - - - - - - - - - - - - - - - - - - -
+##@Version           :  YYYYMMDDHHMM-git
+# @@Author           :  casapps
+# @@Contact          :  GitHub repository issues
+# @@License          :  WTFPL
+# @@ReadME           :  README.md
+# @@Copyright        :  Copyright: (c) 2026 casapps
+# @@Created          :  Thursday, December 24, 2026 19:09 EST
+# @@File             :  test_runner.sh
+# @@Description      :  Run the project's Docker-based test and quality gate
+# @@Changelog        :  Delegate checks to the supported Makefile target
+# @@TODO             :  None
+# @@Other            :  None
+# @@Resource         :  None
+# @@Terminal App     :  no
+# @@sudo/root        :  no
+# @@Template         :  shell/sh
+# - - - - - - - - - - - - - - - - - - - - - - - - -
+# shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
+# - - - - - - - - - - - - - - - - - - - - - - - - -
+set -eu
 
-echo "╔════════════════════════════════════════════════════════════════════════╗"
-echo "║                    cascolor Test Suite                                 ║"
-echo "╚════════════════════════════════════════════════════════════════════════╝"
-echo ""
+APPNAME="${0##*/}"
+VERSION="YYYYMMDDHHMM-git"
+RUN_USER="${USER:-$(id -un)}"
+SET_UID="$(id -u)"
+SCRIPT_SRC_DIR="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)"
 
-# Colors for output
-GREEN='\033[0;32m'
-RED='\033[0;31m'
-YELLOW='\033[1;33m'
-NC='\033[0m' # No Color
-
-# Test categories
-TESTS_PASSED=0
-TESTS_FAILED=0
-
-echo "Running tests with Docker (rust:latest)..."
-echo ""
-
-# Run tests in Docker
-docker run --rm \
-    -v "$(pwd)":/workspace \
-    -w /workspace \
-    rust:latest \
-    bash -c "
-        echo '→ Installing dependencies...' && \
-        cargo fetch --quiet && \
-        echo '' && \
-        echo '→ Running unit tests...' && \
-        cargo test --lib --verbose 2>&1 | tee test_output.txt && \
-        echo '' && \
-        echo '→ Running integration tests...' && \
-        cargo test --test '*' --verbose 2>&1 | tee -a test_output.txt && \
-        echo '' && \
-        echo '→ Running doc tests...' && \
-        cargo test --doc --verbose 2>&1 | tee -a test_output.txt
-    "
-
-# Check results
-if [ $? -eq 0 ]; then
-    echo ""
-    echo -e "${GREEN}✓ All tests passed!${NC}"
-    echo ""
-    
-    # Count test results
-    if [ -f test_output.txt ]; then
-        PASSED=$(grep -c "test result: ok" test_output.txt || echo "0")
-        echo "Test Summary:"
-        echo "  ✓ Test suites passed: $PASSED"
-        grep "test result: ok" test_output.txt || true
-        rm -f test_output.txt
-    fi
-else
-    echo ""
-    echo -e "${RED}✗ Some tests failed!${NC}"
-    echo ""
-    
-    if [ -f test_output.txt ]; then
-        echo "Failed tests:"
-        grep "FAILED" test_output.txt || true
-        rm -f test_output.txt
-    fi
-    exit 1
+if [ "${1:-}" = "--version" ]; then
+  printf '%s %s\n' "$APPNAME" "$VERSION"
+  exit 0
 fi
 
-echo ""
-echo "╔════════════════════════════════════════════════════════════════════════╗"
-echo "║                    Test Suite Complete                                 ║"
-echo "╚════════════════════════════════════════════════════════════════════════╝"
+if ! command -v make >/dev/null 2>&1; then
+  printf '%s: make is required\n' "$APPNAME" >&2
+  exit 69
+fi
+
+printf '%s: running the test gate as %s (uid %s)\n' "$APPNAME" "$RUN_USER" "$SET_UID" >&2
+PROJECT_DIR="$(CDPATH='' cd -- "$SCRIPT_SRC_DIR/.." && pwd -P)"
+exec make -C "$PROJECT_DIR" test

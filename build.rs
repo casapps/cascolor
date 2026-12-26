@@ -1,5 +1,24 @@
-use built;
+use std::{env, fs, path::Path};
 
 fn main() {
-    built::write_built_file().expect("Failed to acquire build-time information");
+    println!("cargo:rerun-if-changed=site.txt");
+
+    if Path::new("site.txt").exists() {
+        let site = fs::read_to_string("site.txt").expect("read site.txt");
+        println!(
+            "cargo:rustc-env=APP_OFFICIAL_SITE={}",
+            site.lines().next().unwrap_or("").trim()
+        );
+    }
+
+    for (source, target) in [
+        ("VERSION", "APP_VERSION"),
+        ("COMMIT_ID", "APP_COMMIT_ID"),
+        ("BUILD_EPOCH", "APP_BUILD_EPOCH"),
+    ] {
+        println!("cargo:rerun-if-env-changed={source}");
+        if let Ok(value) = env::var(source) {
+            println!("cargo:rustc-env={target}={}", value.trim());
+        }
+    }
 }

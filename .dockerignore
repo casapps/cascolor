@@ -1,27 +1,43 @@
-# VCS
+# .dockerignore created on 12/24/26 at 21:28
+
+# version control
 .git/
 .github/
 .gitea/
 .gitignore
+.gitattributes
 
-# Build artifacts
-/target/
-/binaries/
-/releases/
+# local and secret config
+.env
+.env.local
+app.env
+default.env
+config.toml
+.claude/
 
-# Documentation
-*.md
-LICENSE.md
+# build artifacts
+binaries/
+releases/
+target/
 
-# IDE
+# IDE files
 .vscode/
 .idea/
 *.swp
 *.swo
 *~
-.DS_Store
 
-# Environment
-.env
-.env.local
-config.toml
+# CI scratch directory; never sent into an image build
+.ci-tmp/
+
+# runtime volume data (never in image)
+volumes/
+docker/volumes/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# docs and meta (not needed in image)
+*.md
+LICENSE*

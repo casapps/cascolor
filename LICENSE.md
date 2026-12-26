@@ -28,7 +28,8 @@ This project includes direct dependencies under the following licenses in additi
 
 - `anyhow`, `arboard`, `clap`, `clap_complete`, `csscolorparser`, `dirs`, `eframe`, `serde`, `serde_json`, `tempfile`, and `toml`: MIT OR Apache-2.0.
 - `crossterm`: MIT.
+- `display-info`: Apache-2.0.
 - `screenshots`: Apache-2.0.
 - `ratatui`: MIT OR Apache-2.0.
 
-The `screenshots` dependency enables desktop capture across X11, Wayland, macOS, and Windows. Its Rust 1.101 compatibility and XCB dynamic-loading patches are maintained in `src/vendor/screenshots`; its upstream Apache-2.0 license is included in that directory. On Linux it uses its vendored D-Bus component and dynamically loads libxcb for X11 capture.
+The `screenshots` dependency enables desktop capture across X11, Wayland, macOS, Windows, and FreeBSD. Its Rust 1.101 compatibility, XCB dynamic-loading, and FreeBSD Wayland capture changes are maintained in `src/vendor/screenshots`; its upstream Apache-2.0 license is included in that directory. On Linux it uses its vendored D-Bus component and dynamically loads libxcb for X11 capture. FreeBSD uses the patched `display-info` backend and `libwayshot` for Wayland capture without the Linux-only D-Bus C backend.

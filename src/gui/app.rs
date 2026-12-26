@@ -1,475 +1,471 @@
-use iced::{
-    widget::{button, column, container, row, text, canvas, Row, Space},
-    Element, Length, Theme, Task, Point, Size, Color,
-};
-use iced::widget::slider;
-use iced::mouse;
-
 use crate::color::{CasColor, ColorFormat};
 use crate::config::{Config, ThemeMode};
+use crate::theme::{Color, Theme};
+use eframe::egui;
+use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::time::Duration;
 
-#[derive(Debug, Clone)]
-pub enum Message {
-    ColorChanged(CasColor),
-    HueChanged(f32),
-    SaturationChanged(f32),
-    ValueChanged(f32),
-    CanvasClicked(Point),
-    CopyFormat(ColorFormat),
-    LoadHistoryColor(String),
-    ActivateEyedropper,
-    ThemeChanged,
-    SaveColor,
-}
-
-pub struct CasColorApp {
+pub struct ColorPickerApp {
     config: Config,
+    context: egui::Context,
     current_color: CasColor,
-    copy_feedback: Option<String>,
-    hue: f32,
-    saturation: f32,
-    value: f32, // Using HSV for better color picking UX
-}
-
-impl CasColorApp {
-    pub fn new(config: Config) -> (Self, Task<Message>) {
-        let initial_color = CasColor::from_rgb(255, 90, 90);
-        let (h, s, v) = initial_color.to_hsv();
-        
-        (
-            Self {
-                config,
-                current_color: initial_color,
-                copy_feedback: None,
-                hue: h,
-                saturation: s,
-                value: v,
-            },
-            Task::none(),
-        )
-    }
-
-    pub fn title(&self) -> String {
-        String::from("cascolor")
-    }
-
-    pub fn update(&mut self, message: Message) -> Task<Message> {
-        match message {
-            Message::HueChanged(h) => {
-                self.hue = h;
-                self.update_color_from_hsv();
-            }
-            Message::SaturationChanged(s) => {
-                self.saturation = s;
-                self.update_color_from_hsv();
-            }
-            Message::ValueChanged(v) => {
-                self.value = v;
-                self.update_color_from_hsv();
-            }
-            Message::CanvasClicked(point) => {
-                // 2D gradient picker: x = saturation, y = value (inverted)
-                self.saturation = (point.x / 280.0).clamp(0.0, 1.0);
-                self.value = (1.0 - point.y / 280.0).clamp(0.0, 1.0);
-                self.update_color_from_hsv();
-            }
-            Message::CopyFormat(format) => {
-                let text = self.format_color_string(format);
-                if let Err(e) = crate::clipboard::copy_to_clipboard(&text) {
-                    self.copy_feedback = Some(format!("Failed: {}", e));
-                } else {
-                    self.copy_feedback = Some(format!("Copied!"));
-                }
-            }
-            Message::LoadHistoryColor(hex) => {
-                if let Ok(color) = CasColor::from_hex(&hex) {
-                    self.current_color = color;
-                    let (h, s, v) = color.to_hsv();
-                    self.hue = h;
-                    self.saturation = s;
-                    self.value = v;
-                }
-            }
-            Message::SaveColor => {
-                let hex = self.current_color.to_hex();
-                if !self.config.color_history.contains(&hex) {
-                    self.config.color_history.insert(0, hex);
-                    if self.config.color_history.len() > 12 {
-                        self.config.color_history.truncate(12);
-                    }
-                    let _ = self.config.save();
-                }
-                self.copy_feedback = Some("Saved!".to_string());
-            }
-            Message::ActivateEyedropper => {
-                self.copy_feedback = Some("Coming soon!".to_string());
-            }
-            Message::ThemeChanged => {
-                self.config.general.theme = match self.config.general.theme {
-                    ThemeMode::Dark => ThemeMode::Light,
-                    ThemeMode::Light => ThemeMode::Dark,
-                    _ => ThemeMode::Dark,
-                };
-            }
-            _ => {}
-        }
-
-        Task::none()
-    }
-    
-    fn update_color_from_hsv(&mut self) {
-        self.current_color = CasColor::from_hsv(self.hue, self.saturation, self.value);
-    }
-
-    pub fn view(&self) -> Element<'_, Message> {
-        let (r, g, b) = self.current_color.to_rgb();
-        
-        // Large color preview with rounded corners
-        let color_preview = container(
-            Space::new(Length::Fill, Length::Fixed(120.0))
-        )
-        .style(move |_theme: &Theme| {
-            container::Style {
-                background: Some(iced::Background::Color(iced::Color::from_rgb8(r, g, b))),
-                border: iced::Border {
-                    radius: 20.0.into(),
-                    width: 0.0,
-                    color: iced::Color::TRANSPARENT,
-                },
-                shadow: iced::Shadow {
-                    color: iced::Color::from_rgba8(0, 0, 0, 0.15),
-                    offset: iced::Vector::new(0.0, 4.0),
-                    blur_radius: 20.0,
-                },
-                ..Default::default()
-            }
-        })
-        .width(Length::Fill)
-        .padding(24);
-
-        // 2D Gradient Picker (Saturation × Value)
-        let gradient_picker = self.create_gradient_picker();
-
-        // Hue slider with rainbow gradient
-        let hue_slider = container(
-            column![
-                text(format!("{:.0}°", self.hue))
-                    .size(13)
-                    .align_x(iced::alignment::Horizontal::Center)
-                    .width(Length::Fill),
-                slider(0.0..=360.0, self.hue, Message::HueChanged)
-                    .step(1.0)
-                    .width(Length::Fill),
-            ]
-            .spacing(4)
-        )
-        .padding([0, 24]);
-
-        // Color values in compact grid
-        let hex_val = self.current_color.to_hex();
-        let values_grid = container(
-            row![
-                self.compact_value_box("HEX", hex_val.clone(), ColorFormat::Hex),
-                self.compact_value_box("RGB", format!("{}, {}, {}", r, g, b), ColorFormat::Rgb),
-            ]
-            .spacing(8)
-        )
-        .padding([12, 24]);
-
-        // Feedback message
-        let feedback = if let Some(ref msg) = self.copy_feedback {
-            container(
-                text(msg)
-                    .size(12)
-                    .align_x(iced::alignment::Horizontal::Center)
-            )
-            .width(Length::Fill)
-            .padding(24)
-        } else {
-            container(Space::new(Length::Fill, Length::Fixed(20.0)))
-        };
-
-        // Action buttons
-        let actions = container(
-            row![
-                button(text("👁  Pick").align_x(iced::alignment::Horizontal::Center))
-                    .on_press(Message::ActivateEyedropper)
-                    .padding([10, 16])
-                    .width(Length::Fill),
-                button(text("💾 Save").align_x(iced::alignment::Horizontal::Center))
-                    .on_press(Message::SaveColor)
-                    .padding([10, 16])
-                    .width(Length::Fill),
-            ]
-            .spacing(8)
-        )
-        .padding([0, 24]);
-
-        // Color history swatches
-        let mut history_row = Row::new().spacing(6);
-        for hex in self.config.color_history.iter().take(12) {
-            if let Ok(color) = CasColor::from_hex(hex) {
-                let (hr, hg, hb) = color.to_rgb();
-                let hex_clone = hex.clone();
-                let swatch = button(
-                    Space::new(Length::Fixed(32.0), Length::Fixed(32.0))
-                )
-                .on_press(Message::LoadHistoryColor(hex_clone))
-                .style(move |_theme: &Theme, status: button::Status| {
-                    button::Style {
-                        background: Some(iced::Background::Color(iced::Color::from_rgb8(hr, hg, hb))),
-                        border: iced::Border {
-                            radius: 8.0.into(),
-                            width: if matches!(status, button::Status::Hovered) { 2.0 } else { 0.0 },
-                            color: iced::Color::from_rgb8(100, 150, 255),
-                        },
-                        shadow: if matches!(status, button::Status::Hovered) {
-                            iced::Shadow {
-                                color: iced::Color::from_rgba8(0, 0, 0, 0.2),
-                                offset: iced::Vector::new(0.0, 2.0),
-                                blur_radius: 8.0,
-                            }
-                        } else {
-                            iced::Shadow::default()
-                        },
-                        ..Default::default()
-                    }
-                });
-                history_row = history_row.push(swatch);
-            }
-        }
-
-        let history = if !self.config.color_history.is_empty() {
-            container(
-                column![
-                    text("Recently Used").size(12).style(|_theme: &Theme| {
-                        text::Style {
-                            color: Some(Color::from_rgb8(140, 140, 150)),
-                        }
-                    }),
-                    Space::new(Length::Fill, Length::Fixed(6.0)),
-                    history_row,
-                ]
-            )
-            .padding(24)
-        } else {
-            container(Space::new(Length::Fill, Length::Fixed(0.0)))
-        };
-
-        // Main layout
-        let content = column![
-            Space::new(Length::Fill, Length::Fixed(20.0)),
-            color_preview,
-            gradient_picker,
-            Space::new(Length::Fill, Length::Fixed(12.0)),
-            hue_slider,
-            Space::new(Length::Fill, Length::Fixed(16.0)),
-            values_grid,
-            feedback,
-            Space::new(Length::Fill, Length::Fixed(8.0)),
-            actions,
-            Space::new(Length::Fill, Length::Fixed(16.0)),
-            history,
-            Space::new(Length::Fill, Length::Fixed(20.0)),
-        ]
-        .spacing(0);
-
-        container(content)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .into()
-    }
-
-    pub fn theme(&self) -> Theme {
-        self.get_iced_theme()
-    }
-}
-
-impl CasColorApp {
-    fn get_iced_theme(&self) -> Theme {
-        match self.config.general.theme {
-            ThemeMode::Dark => Theme::Dark,
-            ThemeMode::Light => Theme::Light,
-            _ => Theme::Dark,
-        }
-    }
-
-    fn format_color_string(&self, format: ColorFormat) -> String {
-        match format {
-            ColorFormat::Hex => self.current_color.to_hex(),
-            ColorFormat::Rgb => {
-                let (r, g, b) = self.current_color.to_rgb();
-                format!("rgb({}, {}, {})", r, g, b)
-            }
-            ColorFormat::Hsl => {
-                let (h, s, l) = self.current_color.to_hsl();
-                format!("hsl({:.0}, {:.0}%, {:.0}%)", h, s * 100.0, l * 100.0)
-            }
-            ColorFormat::Hsv => {
-                let (h, s, v) = self.current_color.to_hsv();
-                format!("hsv({:.0}, {:.0}%, {:.0}%)", h, s * 100.0, v * 100.0)
-            }
-            ColorFormat::Cmyk => {
-                let (c, m, y, k) = self.current_color.to_cmyk();
-                format!("cmyk({:.0}%, {:.0}%, {:.0}%, {:.0}%)", c * 100.0, m * 100.0, y * 100.0, k * 100.0)
-            }
-        }
-    }
-
-    fn create_gradient_picker(&self) -> Element<'_, Message> {
-        // Create a 280x280 gradient picker showing saturation×value for current hue
-        let picker = canvas::Canvas::new(GradientPicker {
-            hue: self.hue,
-            saturation: self.saturation,
-            value: self.value,
-        })
-        .width(Length::Fixed(280.0))
-        .height(Length::Fixed(280.0));
-
-        container(picker)
-            .padding(24)
-            .width(Length::Fill)
-            .center_x(Length::Fill)
-            .into()
-    }
-
-    fn compact_value_box<'a>(&self, label: &'a str, value: String, format: ColorFormat) -> Element<'a, Message> {
-        button(
-            column![
-                text(label).size(11).style(|_theme: &Theme| {
-                    text::Style {
-                        color: Some(Color::from_rgb8(140, 140, 150)),
-                    }
-                }),
-                Space::new(Length::Fill, Length::Fixed(4.0)),
-                text(value).size(14).style(|_theme: &Theme| {
-                    text::Style {
-                        color: Some(_theme.palette().text),
-                    }
-                }),
-            ]
-            .align_x(iced::alignment::Horizontal::Center)
-        )
-        .on_press(Message::CopyFormat(format))
-        .padding(12)
-        .width(Length::Fill)
-        .style(|_theme: &Theme, status: button::Status| {
-            button::Style {
-                background: Some(iced::Background::Color(
-                    if matches!(status, button::Status::Hovered) {
-                        Color::from_rgb8(240, 240, 245)
-                    } else {
-                        Color::from_rgb8(250, 250, 252)
-                    }
-                )),
-                border: iced::Border {
-                    radius: 12.0.into(),
-                    width: 0.0,
-                    color: iced::Color::TRANSPARENT,
-                },
-                ..Default::default()
-            }
-        })
-        .into()
-    }
-}
-
-// 2D Gradient Picker Canvas
-struct GradientPicker {
     hue: f32,
     saturation: f32,
     value: f32,
+    color_input: String,
+    feedback: Option<(String, bool)>,
+    capture_receiver: Option<Receiver<Result<super::eyedropper::CapturedScreen, String>>>,
+    screen_preview: Option<ScreenPreview>,
 }
 
-impl canvas::Program<Message> for GradientPicker {
-    type State = ();
+struct ScreenPreview {
+    texture: egui::TextureHandle,
+    width: usize,
+    height: usize,
+    pixels: Vec<u8>,
+}
 
-    fn draw(
-        &self,
-        _state: &Self::State,
-        renderer: &iced::Renderer,
-        _theme: &Theme,
-        bounds: iced::Rectangle,
-        _cursor: mouse::Cursor,
-    ) -> Vec<canvas::Geometry> {
-        let mut frame = canvas::Frame::new(renderer, bounds.size());
-
-        // Draw gradient (saturation left-right, value top-bottom)
-        let cell_size = 4.0;
-        for y in 0..(bounds.height / cell_size) as u32 {
-            for x in 0..(bounds.width / cell_size) as u32 {
-                let s = (x as f32 * cell_size) / bounds.width;
-                let v = 1.0 - (y as f32 * cell_size) / bounds.height;
-                
-                let color = CasColor::from_hsv(self.hue, s, v);
-                let (r, g, b) = color.to_rgb();
-                
-                let rect = canvas::Path::rectangle(
-                    Point::new(x as f32 * cell_size, y as f32 * cell_size),
-                    Size::new(cell_size, cell_size),
-                );
-                
-                frame.fill(&rect, Color::from_rgb8(r, g, b));
-            }
-        }
-
-        // Draw selection indicator
-        let indicator_x = self.saturation * bounds.width;
-        let indicator_y = (1.0 - self.value) * bounds.height;
-        
-        let outer_circle = canvas::Path::circle(
-            Point::new(indicator_x, indicator_y),
-            12.0,
-        );
-        let inner_circle = canvas::Path::circle(
-            Point::new(indicator_x, indicator_y),
-            10.0,
-        );
-        
-        frame.stroke(
-            &outer_circle,
-            canvas::Stroke::default()
-                .with_color(Color::WHITE)
-                .with_width(3.0),
-        );
-        frame.stroke(
-            &inner_circle,
-            canvas::Stroke::default()
-                .with_color(Color::from_rgb8(40, 40, 50))
-                .with_width(2.0),
-        );
-
-        vec![frame.into_geometry()]
+impl ColorPickerApp {
+    pub fn new(config: Config, context: egui::Context) -> Self {
+        let initial_color = config
+            .color_history
+            .first()
+            .and_then(|hex| CasColor::from_hex(hex).ok())
+            .unwrap_or_else(|| CasColor::from_rgb(255, 90, 90));
+        let (hue, saturation, value) = initial_color.to_hsv();
+        let app = Self {
+            config,
+            context,
+            current_color: initial_color,
+            hue,
+            saturation,
+            value,
+            color_input: initial_color.to_hex(),
+            feedback: None,
+            capture_receiver: None,
+            screen_preview: None,
+        };
+        app.apply_theme();
+        app
     }
 
-    fn mouse_interaction(
-        &self,
-        _state: &Self::State,
-        bounds: iced::Rectangle,
-        cursor: mouse::Cursor,
-    ) -> mouse::Interaction {
-        if cursor.is_over(bounds) {
-            mouse::Interaction::Crosshair
+    fn apply_theme(&self) {
+        let theme = self.resolved_theme();
+        self.context.set_theme(if theme == Theme::dark() {
+            egui::Theme::Dark
         } else {
-            mouse::Interaction::default()
+            egui::Theme::Light
+        });
+    }
+
+    fn resolved_theme(&self) -> Theme {
+        let system_is_dark = self
+            .context
+            .system_theme()
+            .map(|theme| theme == egui::Theme::Dark);
+        Theme::resolve(&self.config.general.theme, system_is_dark)
+    }
+
+    fn set_color(&mut self, color: CasColor) {
+        self.current_color = color;
+        (self.hue, self.saturation, self.value) = color.to_hsv();
+        self.color_input = color.to_hex();
+    }
+
+    fn format_color(&self, format: ColorFormat) -> String {
+        self.current_color.format(format)
+    }
+
+    fn copy_color(&mut self, format: ColorFormat) {
+        let value = self.format_color(format);
+        self.feedback = Some(match crate::clipboard::copy_to_clipboard(&value) {
+            Ok(()) => (format!("Copied {value} to clipboard."), false),
+            Err(error) => (format!("Could not copy color: {error}"), true),
+        });
+    }
+
+    fn save_color(&mut self) {
+        let hex = self.current_color.to_hex();
+        self.config.color_history.retain(|saved| saved != &hex);
+        self.config.color_history.insert(0, hex.clone());
+        self.config
+            .color_history
+            .truncate(self.config.general.history_size);
+        self.feedback = Some(match self.config.save() {
+            Ok(()) => (format!("Saved {hex} to recent colors."), false),
+            Err(error) => (format!("Could not save color history: {error}"), true),
+        });
+    }
+
+    fn draw_picker(&mut self, ui: &mut egui::Ui, accent: egui::Color32) {
+        let available_width = ui.available_width().min(420.0);
+        let height = 220.0;
+        let (rect, response) = ui.allocate_exact_size(
+            egui::vec2(available_width, height),
+            egui::Sense::click_and_drag(),
+        );
+        let painter = ui.painter_at(rect);
+        let columns = (available_width / 8.0).ceil() as usize;
+        let rows = (height / 8.0).ceil() as usize;
+
+        for row in 0..rows {
+            for column in 0..columns {
+                let saturation = column as f32 / columns.saturating_sub(1).max(1) as f32;
+                let value = 1.0 - row as f32 / rows.saturating_sub(1).max(1) as f32;
+                let color = CasColor::from_hsv(self.hue, saturation, value);
+                let (r, g, b) = color.to_rgb();
+                let cell = egui::Rect::from_min_size(
+                    rect.min + egui::vec2(column as f32 * 8.0, row as f32 * 8.0),
+                    egui::vec2(8.0, 8.0),
+                );
+                painter.rect_filled(cell, 0.0, egui::Color32::from_rgb(r, g, b));
+            }
+        }
+
+        if (response.dragged() || response.clicked()) && response.interact_pointer_pos().is_some() {
+            let position = response.interact_pointer_pos().unwrap_or(rect.center());
+            self.saturation = ((position.x - rect.left()) / rect.width()).clamp(0.0, 1.0);
+            self.value = (1.0 - (position.y - rect.top()) / rect.height()).clamp(0.0, 1.0);
+            self.current_color = CasColor::from_hsv(self.hue, self.saturation, self.value);
+            self.color_input = self.current_color.to_hex();
+        }
+
+        let marker = egui::pos2(
+            rect.left() + self.saturation * rect.width(),
+            rect.bottom() - self.value * rect.height(),
+        );
+        painter.circle_stroke(
+            marker,
+            8.0,
+            egui::Stroke::new(3.0, egui_color(self.resolved_theme().fg_on_accent)),
+        );
+        painter.circle_stroke(marker, 10.0, egui::Stroke::new(1.5, accent));
+    }
+
+    fn show_format(&mut self, ui: &mut egui::Ui, format: ColorFormat) {
+        let value = self.format_color(format);
+        let response = ui.add_sized(
+            [ui.available_width(), 40.0],
+            egui::Button::new(egui::RichText::new(format!("{format}:  {value}")).monospace()),
+        );
+        if response.clicked() {
+            self.copy_color(format);
+        }
+    }
+}
+
+fn egui_color(color: Color) -> egui::Color32 {
+    egui::Color32::from_rgb(color.red, color.green, color.blue)
+}
+
+impl eframe::App for ColorPickerApp {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let context = ui.ctx().clone();
+        self.poll_screen_capture(&context);
+        self.apply_theme();
+        let theme = self.resolved_theme();
+        let window_bg = egui_color(theme.bg);
+        let surface = egui_color(theme.bg_elevated);
+        let text = egui_color(theme.fg);
+        let muted = egui_color(theme.fg_muted);
+        let accent = egui_color(theme.accent);
+        let border = egui_color(theme.border);
+        egui::CentralPanel::default()
+            .frame(egui::Frame::default().fill(window_bg).inner_margin(24.0))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.heading("cascolor");
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let previous = self.config.general.theme.clone();
+                        egui::ComboBox::from_id_salt("theme_mode")
+                            .selected_text(format!("Theme: {:?}", self.config.general.theme))
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(
+                                    &mut self.config.general.theme,
+                                    ThemeMode::Dark,
+                                    "Dark",
+                                );
+                                ui.selectable_value(
+                                    &mut self.config.general.theme,
+                                    ThemeMode::Light,
+                                    "Light",
+                                );
+                                ui.selectable_value(
+                                    &mut self.config.general.theme,
+                                    ThemeMode::Auto,
+                                    "Auto",
+                                );
+                            });
+                        if self.config.general.theme != previous {
+                            self.apply_theme();
+                            self.feedback = Some(match self.config.save() {
+                                Ok(()) => ("Theme preference saved.".to_owned(), false),
+                                Err(error) => {
+                                    (format!("Could not save theme preference: {error}"), true)
+                                }
+                            });
+                        }
+                    });
+                });
+                ui.add_space(12.0);
+
+                let (r, g, b) = self.current_color.to_rgb();
+                let preview = egui::Frame::default()
+                    .fill(egui::Color32::from_rgb(r, g, b))
+                    .stroke(egui::Stroke::new(1.0, border))
+                    .corner_radius(12.0)
+                    .inner_margin(16.0);
+                preview.show(ui, |ui| {
+                    ui.set_min_height(104.0);
+                    ui.vertical_centered(|ui| {
+                        ui.label(
+                            egui::RichText::new(self.current_color.to_hex())
+                                .size(28.0)
+                                .strong(),
+                        );
+                        ui.label(egui::RichText::new(format!("RGB  {r}, {g}, {b}")).size(14.0));
+                    });
+                });
+
+                ui.add_space(20.0);
+                ui.label(egui::RichText::new("Choose a color").strong().color(text));
+                ui.add_space(8.0);
+                self.draw_picker(ui, accent);
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new("Hue").color(muted));
+                    if ui
+                        .add(egui::Slider::new(&mut self.hue, 0.0..=360.0).suffix("°"))
+                        .changed()
+                    {
+                        self.current_color =
+                            CasColor::from_hsv(self.hue, self.saturation, self.value);
+                        self.color_input = self.current_color.to_hex();
+                    }
+                });
+
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new("Color value").color(muted));
+                    let input = ui.add_sized(
+                        [ui.available_width() - 72.0, 40.0],
+                        egui::TextEdit::singleline(&mut self.color_input)
+                            .hint_text("#RRGGBB")
+                            .font(egui::TextStyle::Monospace),
+                    );
+                    if (input.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)))
+                        || ui.button("Apply").clicked()
+                    {
+                        match CasColor::from_hex(&self.color_input) {
+                            Ok(color) => {
+                                self.set_color(color);
+                                self.feedback = Some(("Color value applied.".to_owned(), false));
+                            }
+                            Err(_) => {
+                                self.feedback = Some((
+                                    "Enter a six-digit HEX value, such as #3A86FF.".to_owned(),
+                                    true,
+                                ));
+                            }
+                        }
+                    }
+                });
+
+                ui.add_space(16.0);
+                ui.label(
+                    egui::RichText::new("Color formats · select a value to copy")
+                        .strong()
+                        .color(text),
+                );
+                ui.add_space(6.0);
+                egui::Frame::default()
+                    .fill(surface)
+                    .corner_radius(10.0)
+                    .inner_margin(8.0)
+                    .show(ui, |ui| {
+                        egui::ScrollArea::vertical()
+                            .max_height(240.0)
+                            .show(ui, |ui| {
+                                for format in ColorFormat::ALL {
+                                    self.show_format(ui, format);
+                                }
+                            });
+                    });
+
+                ui.add_space(16.0);
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("Save to recent colors").clicked() {
+                        self.save_color();
+                    }
+                    let pick_label = if self.capture_receiver.is_some() {
+                        "Capturing screen…"
+                    } else {
+                        "Pick from screen"
+                    };
+                    if ui
+                        .add_enabled(
+                            self.capture_receiver.is_none(),
+                            egui::Button::new(pick_label),
+                        )
+                        .clicked()
+                    {
+                        self.start_screen_capture(&context);
+                    }
+                });
+
+                if self.config.color_history.is_empty() {
+                    ui.add_space(12.0);
+                    ui.label(
+                        egui::RichText::new("No recent colors yet. Save a color to keep it here.")
+                            .color(muted),
+                    );
+                } else {
+                    ui.add_space(12.0);
+                    ui.label(egui::RichText::new("Recent colors").strong().color(text));
+                    ui.horizontal_wrapped(|ui| {
+                        for hex in self.config.color_history.clone() {
+                            let Ok(color) = CasColor::from_hex(&hex) else {
+                                continue;
+                            };
+                            let (red, green, blue) = color.to_rgb();
+                            let button = egui::Button::new(egui::RichText::new(&hex).monospace())
+                                .fill(egui::Color32::from_rgb(red, green, blue))
+                                .min_size(egui::vec2(72.0, 40.0));
+                            if ui.add(button).on_hover_text(format!("Use {hex}")).clicked() {
+                                self.set_color(color);
+                            }
+                        }
+                    });
+                }
+
+                if let Some((message, is_error)) = &self.feedback {
+                    ui.add_space(12.0);
+                    let color = if *is_error {
+                        egui_color(theme.error.fg)
+                    } else {
+                        accent
+                    };
+                    ui.label(egui::RichText::new(message).color(color));
+                }
+            });
+        self.show_screen_capture(&context);
+    }
+}
+
+impl ColorPickerApp {
+    fn start_screen_capture(&mut self, context: &egui::Context) {
+        if self.capture_receiver.is_some() {
+            return;
+        }
+        let (sender, receiver) = mpsc::channel();
+        self.capture_receiver = Some(receiver);
+        context.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+        let spawn_result = std::thread::Builder::new()
+            .name("cascolor-screen-capture".to_owned())
+            .spawn(move || {
+                std::thread::sleep(Duration::from_millis(350));
+                let captured =
+                    super::eyedropper::capture_screen().map_err(|error| error.to_string());
+                let _ = sender.send(captured);
+            });
+        if let Err(error) = spawn_result {
+            self.capture_receiver = None;
+            context.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+            self.feedback = Some((format!("Could not start screen capture: {error}"), true));
         }
     }
 
-    fn update(
-        &self,
-        _state: &mut Self::State,
-        event: canvas::Event,
-        bounds: iced::Rectangle,
-        cursor: mouse::Cursor,
-    ) -> (canvas::event::Status, Option<Message>) {
-        match event {
-            canvas::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
-                if let Some(position) = cursor.position_in(bounds) {
-                    return (canvas::event::Status::Captured, Some(Message::CanvasClicked(position)));
-                }
+    fn poll_screen_capture(&mut self, context: &egui::Context) {
+        let result = match self.capture_receiver.as_ref().map(Receiver::try_recv) {
+            Some(Ok(result)) => Some(result),
+            Some(Err(TryRecvError::Disconnected)) => {
+                Some(Err("capture worker stopped unexpectedly".to_owned()))
             }
-            _ => {}
+            Some(Err(TryRecvError::Empty)) => {
+                context.request_repaint_after(Duration::from_millis(50));
+                None
+            }
+            None => None,
+        };
+        let Some(result) = result else {
+            return;
+        };
+        self.capture_receiver = None;
+        context.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+        match result {
+            Ok(captured) => {
+                let image = egui::ColorImage::from_rgba_unmultiplied(
+                    [captured.width, captured.height],
+                    &captured.pixels,
+                );
+                let texture = context.load_texture(
+                    "screen-color-picker",
+                    image,
+                    egui::TextureOptions::LINEAR,
+                );
+                self.screen_preview = Some(ScreenPreview {
+                    texture,
+                    width: captured.width,
+                    height: captured.height,
+                    pixels: captured.pixels,
+                });
+                self.feedback = Some((
+                    "Select a pixel in the captured screen image.".to_owned(),
+                    false,
+                ));
+            }
+            Err(error) => self.feedback = Some((format!("Screen capture failed: {error}"), true)),
         }
-        (canvas::event::Status::Ignored, None)
+    }
+
+    fn show_screen_capture(&mut self, context: &egui::Context) {
+        let Some(preview) = self.screen_preview.as_ref() else {
+            return;
+        };
+        let mut open = true;
+        let mut cancel = false;
+        let mut selected = None;
+        egui::Window::new("Pick a screen color")
+            .open(&mut open)
+            .resizable(true)
+            .show(context, |ui| {
+                let available = ui.available_size();
+                let scale = (available.x / preview.width as f32)
+                    .min((available.y - 32.0).max(1.0) / preview.height as f32)
+                    .min(1.0);
+                let size = egui::vec2(preview.width as f32 * scale, preview.height as f32 * scale);
+                let image = egui::Image::from_texture((preview.texture.id(), size))
+                    .sense(egui::Sense::click());
+                let response = ui.add(image);
+                if let Some(position) = response
+                    .interact_pointer_pos()
+                    .filter(|_| response.clicked())
+                {
+                    let x = (((position.x - response.rect.left()) / response.rect.width())
+                        * preview.width as f32)
+                        .floor()
+                        .clamp(0.0, preview.width.saturating_sub(1) as f32)
+                        as usize;
+                    let y = (((position.y - response.rect.top()) / response.rect.height())
+                        * preview.height as f32)
+                        .floor()
+                        .clamp(0.0, preview.height.saturating_sub(1) as f32)
+                        as usize;
+                    let offset = (y * preview.width + x) * 4;
+                    if let Some(pixel) = preview.pixels.get(offset..offset + 3) {
+                        selected = Some(CasColor::from_rgb(pixel[0], pixel[1], pixel[2]));
+                    }
+                }
+                if ui.button("Cancel").clicked() {
+                    cancel = true;
+                }
+            });
+        if let Some(color) = selected {
+            self.set_color(color);
+            self.feedback = Some((format!("Screen color selected: {}", color.to_hex()), false));
+            self.screen_preview = None;
+        } else if !open || cancel {
+            self.screen_preview = None;
+        }
     }
 }

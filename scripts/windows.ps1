@@ -8,7 +8,14 @@ $INSTALL_DIR = "$env:USERPROFILE\bin"
 Write-Host "Installing cascolor for Windows..." -ForegroundColor Green
 
 # Detect architecture
-$ARCH = if ([Environment]::Is64BitOperatingSystem) { "x86_64" } else { "x86" }
+if (-not [Environment]::Is64BitOperatingSystem) {
+    throw "No 32-bit Windows release artifact is available."
+}
+$ARCH = switch ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()) {
+    "X64" { "amd64" }
+    "Arm64" { "arm64" }
+    default { throw "Unsupported Windows architecture: $([Runtime.InteropServices.RuntimeInformation]::OSArchitecture)" }
+}
 $BINARY_NAME = "cascolor-windows-$ARCH.exe"
 
 # Get latest release

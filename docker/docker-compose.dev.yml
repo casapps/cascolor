@@ -1,0 +1,37 @@
+x-development: &development
+  build:
+    context: ..
+    dockerfile: docker/Dockerfile.dev
+    args:
+      PROJECT_ORG: ${PROJECT_ORG:?set PROJECT_ORG}
+      PROJECT_NAME: ${PROJECT_NAME:?set PROJECT_NAME}
+      VERSION: ${VERSION:-devel}
+      COMMIT_ID: ${COMMIT_ID:-N/A}
+      BUILD_EPOCH: ${BUILD_EPOCH:?set BUILD_EPOCH}
+  user: ${UID:-1000}:${GID:-1000}
+
+services:
+  app:
+    <<: *development
+    command: ["--help"]
+
+  gui-x11:
+    <<: *development
+    profiles: ["x11"]
+    command: ["--ui", "gui"]
+    environment:
+      DISPLAY: ${DISPLAY:?DISPLAY must be set}
+      XAUTHORITY: /tmp/cascolor.xauth
+    volumes:
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+      - ${XAUTHORITY:?XAUTHORITY must be set}:/tmp/cascolor.xauth:ro
+
+  gui-wayland:
+    <<: *development
+    profiles: ["wayland"]
+    command: ["--ui", "gui"]
+    environment:
+      WAYLAND_DISPLAY: ${WAYLAND_DISPLAY:?WAYLAND_DISPLAY must be set}
+      XDG_RUNTIME_DIR: /tmp/xdg
+    volumes:
+      - ${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR must be set}/${WAYLAND_DISPLAY:?WAYLAND_DISPLAY must be set}:/tmp/xdg/${WAYLAND_DISPLAY:?WAYLAND_DISPLAY must be set}:rw

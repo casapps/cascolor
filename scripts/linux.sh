@@ -3,13 +3,13 @@
 set -e
 
 REPO="casapps/cascolor"
-INSTALL_DIR="/usr/local/bin"
+INSTALL_DIR="${HOME}/.local/bin"
 BIN_NAME="cascolor"
 ARCH=$(uname -m)
 
 case "$ARCH" in
-    x86_64) BINARY_NAME="${BIN_NAME}-linux-x86_64" ;;
-    aarch64) BINARY_NAME="${BIN_NAME}-linux-aarch64" ;;
+    x86_64|amd64) BINARY_NAME="${BIN_NAME}-linux-amd64" ;;
+    aarch64|arm64) BINARY_NAME="${BIN_NAME}-linux-arm64" ;;
     *) echo "Unsupported architecture: $ARCH"; exit 1 ;;
 esac
 
@@ -22,5 +22,6 @@ TMP_FILE=$(mktemp)
 curl -sL "$DOWNLOAD_URL" -o "$TMP_FILE"
 chmod +x "$TMP_FILE"
 
-sudo mv "$TMP_FILE" "$INSTALL_DIR/$BIN_NAME"
+mkdir -p "$INSTALL_DIR"
+mv "$TMP_FILE" "$INSTALL_DIR/$BIN_NAME"
 echo "✓ Installed to $INSTALL_DIR/$BIN_NAME"

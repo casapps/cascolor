@@ -1,7 +1,7 @@
 [package]
 name = "cascolor"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 authors = ["casapps"]
 license = "MIT"
 description = "Beautiful cross-platform color picker with GUI and TUI support"
@@ -10,45 +10,25 @@ keywords = ["color", "picker", "gui", "tui", "cross-platform"]
 categories = ["command-line-utilities", "graphics"]
 
 [dependencies]
-# Core
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+csscolorparser = "0.9"
+screenshots = "0.8.10"
 toml = "0.8"
 dirs = "5"
 clap = { version = "4", features = ["derive"] }
+clap_complete = "4"
 anyhow = "1"
-chrono = "0.4"
-semver = "1"
-tokio = { version = "1", features = ["rt", "rt-multi-thread"] }
-
-# Color handling
-palette = "0.7"
-
-# Clipboard
 arboard = "3"
-xcap = "0.0.9"
-
-# Auto-update
-self_update = { version = "0.41", default-features = false, features = ["archive-tar", "archive-zip", "compression-flate2", "compression-zip-deflate", "rustls"] }
-reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
-
-# GUI - Platform native
-gtk4 = { version = "0.9", features = ["v4_12"] }
-libadwaita = { version = "0.7" }
-# Screenshots temporarily disabled - needs GTK4 support
-# screenshots = "0.6"
-# tray-icon = "0.18"
-image = "0.25"
-
-# TUI
+eframe = { version = "0.38.1", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
 ratatui = "0.29"
 crossterm = "0.28"
-
-[build-dependencies]
-built = { version = "0.7", features = ["chrono", "git2"] }
-
-[dev-dependencies]
 tempfile = "3"
+jiff = "1"
+
+[patch.crates-io]
+display-info = { path = "src/vendor/display-info" }
+screenshots = { path = "src/vendor/screenshots" }
 
 [profile.release]
 opt-level = "z"

@@ -1,5 +1,5 @@
 use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers, MouseEvent};
-use ratatui::{backend::Backend, Terminal};
+use ratatui::{Terminal, backend::Backend};
 use std::io;
 use std::time::Duration;
 
@@ -14,9 +14,9 @@ pub enum InputMode {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ActivePanel {
-    Palette,     // Color palette grid (left)
-    Gradient,    // Gradient picker (right top)
-    FormatList,  // Format list (right bottom)
+    Palette,    // Color palette grid (left)
+    Gradient,   // Gradient picker (right top)
+    FormatList, // Format list (right bottom)
 }
 
 pub struct TuiApp {
@@ -40,13 +40,15 @@ pub struct TuiApp {
 impl TuiApp {
     pub fn new(config: Config) -> Self {
         let current_color = CasColor::from_rgb(128, 128, 200);
-        
+
         Self {
             config,
             current_color,
             input_mode: InputMode::Normal,
             input_text: String::new(),
-            status_message: String::from("cascolor v0.1.0 | Tab: switch panel | h/j/k/l: navigate | c: copy | i: input | t: theme | q: quit"),
+            status_message: String::from(
+                "cascolor v0.1.0 | Tab: switch panel | h/j/k/l: navigate | c: copy | i: input | t: theme | q: quit",
+            ),
             should_quit: false,
             active_panel: ActivePanel::Gradient,
             palette_col: 5,
@@ -59,7 +61,7 @@ impl TuiApp {
 
     pub fn run<B: Backend>(&mut self, terminal: &mut Terminal<B>) -> io::Result<()> {
         loop {
-            terminal.draw(|f| super::ui::draw::<B>(f, self))?;
+            terminal.draw(|f| super::ui::draw(f, self))?;
 
             if event::poll(Duration::from_millis(50))? {
                 match event::read()? {
@@ -131,7 +133,8 @@ impl TuiApp {
             }
             KeyCode::Char('i') => {
                 self.input_mode = InputMode::Editing;
-                self.status_message = "Enter color (HEX, RGB, HSL, etc.) | Enter: apply | Esc: cancel".to_string();
+                self.status_message =
+                    "Enter color (HEX, RGB, HSL, etc.) | Enter: apply | Esc: cancel".to_string();
             }
             KeyCode::Char('t') => {
                 self.toggle_theme();
@@ -219,7 +222,7 @@ impl TuiApp {
                 self.update_color_from_gradient();
             }
             ActivePanel::FormatList => {
-                if self.format_index < 4 {
+                if self.format_index + 1 < ColorFormat::ALL.len() {
                     self.format_index += 1;
                 }
             }
@@ -231,7 +234,7 @@ impl TuiApp {
         let hue = (self.palette_row as f32 / 30.0) * 360.0;
         let lightness = 0.2 + (self.palette_col as f32 / 10.0) * 0.6;
         let saturation = 0.8;
-        
+
         self.current_color = CasColor::from_hsl(hue, saturation, lightness);
         self.status_message = format!("Palette: col={} row={}", self.palette_col, self.palette_row);
     }
@@ -239,11 +242,11 @@ impl TuiApp {
     fn update_color_from_gradient(&mut self) {
         // Get current hue from color
         let (h, _, _) = self.current_color.to_hsl();
-        
+
         // Update with new saturation and lightness
         let saturation = self.gradient_x;
         let lightness = 1.0 - self.gradient_y; // Invert Y for natural feel
-        
+
         self.current_color = CasColor::from_hsl(h, saturation, lightness);
         self.status_message = format!("Gradient: sat={:.2} light={:.2}", saturation, lightness);
     }
@@ -259,43 +262,20 @@ impl TuiApp {
             ThemeMode::Light => ThemeMode::Dark,
             _ => ThemeMode::Dark,
         };
-        self.status_message = format!("Theme: {:?}", self.config.general.theme);
+        self.status_message = match self.config.save() {
+            Ok(()) => format!("Theme saved: {:?}", self.config.general.theme),
+            Err(error) => format!("Could not save theme: {error}"),
+        };
     }
 
     fn copy_current_format(&mut self) {
-        let formats = [
-            ColorFormat::Hex,
-            ColorFormat::Rgb,
-            ColorFormat::Hsl,
-            ColorFormat::Hsv,
-            ColorFormat::Cmyk,
-        ];
-        
-        if let Some(format) = formats.get(self.format_index) {
+        if let Some(format) = ColorFormat::ALL.get(self.format_index) {
             self.copy_format(*format);
         }
     }
 
     fn copy_format(&mut self, format: ColorFormat) {
-        let text = match format {
-            ColorFormat::Hex => self.current_color.to_hex(),
-            ColorFormat::Rgb => {
-                let (r, g, b) = self.current_color.to_rgb();
-                format!("rgb({}, {}, {})", r, g, b)
-            }
-            ColorFormat::Hsl => {
-                let (h, s, l) = self.current_color.to_hsl();
-                format!("hsl({:.0}, {:.0}%, {:.0}%)", h, s * 100.0, l * 100.0)
-            }
-            ColorFormat::Hsv => {
-                let (h, s, v) = self.current_color.to_hsv();
-                format!("hsv({:.0}, {:.0}%, {:.0}%)", h, s * 100.0, v * 100.0)
-            }
-            ColorFormat::Cmyk => {
-                let (c, m, y, k) = self.current_color.to_cmyk();
-                format!("cmyk({:.0}%, {:.0}%, {:.0}%, {:.0}%)", c * 100.0, m * 100.0, y * 100.0, k * 100.0)
-            }
-        };
+        let text = self.current_color.format(format);
 
         if let Err(e) = crate::clipboard::copy_to_clipboard(&text) {
             self.status_message = format!("Copy failed: {}", e);
@@ -305,43 +285,6 @@ impl TuiApp {
     }
 
     fn parse_color_input(&self, input: &str) -> Option<CasColor> {
-        let input = input.trim();
-        
-        // Try HEX
-        if input.starts_with('#') && (input.len() == 7 || input.len() == 4) {
-            return CasColor::from_hex(input).ok();
-        }
-        
-        // Try RGB
-        if input.starts_with("rgb(") && input.ends_with(')') {
-            let inner = &input[4..input.len() - 1];
-            let parts: Vec<&str> = inner.split(',').map(|s| s.trim()).collect();
-            if parts.len() == 3 {
-                if let (Ok(r), Ok(g), Ok(b)) = (
-                    parts[0].parse::<u8>(),
-                    parts[1].parse::<u8>(),
-                    parts[2].parse::<u8>(),
-                ) {
-                    return Some(CasColor::from_rgb(r, g, b));
-                }
-            }
-        }
-        
-        // Try HSL
-        if input.starts_with("hsl(") && input.ends_with(')') {
-            let inner = &input[4..input.len() - 1];
-            let parts: Vec<&str> = inner.split(',').map(|s| s.trim().trim_end_matches('%')).collect();
-            if parts.len() == 3 {
-                if let (Ok(h), Ok(s), Ok(l)) = (
-                    parts[0].parse::<f32>(),
-                    parts[1].parse::<f32>(),
-                    parts[2].parse::<f32>(),
-                ) {
-                    return Some(CasColor::from_hsl(h, s / 100.0, l / 100.0));
-                }
-            }
-        }
-        
-        None
+        CasColor::parse(input).ok()
     }
 }

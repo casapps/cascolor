@@ -1,87 +1,54 @@
-// Integration tests for cascolor
-// These tests verify the application as a whole
+use cascolor::color::CasColor;
+use cascolor::config::{Config, ThemeMode};
+use cascolor::runtime::{Capabilities, Env, UiMode, detect_ui_mode};
 
-#[cfg(test)]
-mod integration_tests {
-    use cascolor::color::Color;
-    use cascolor::config::Config;
+#[test]
+fn color_conversion_and_history_workflow() {
+    let color = CasColor::parse("#FF5733").unwrap();
+    let formats = color.to_all_formats();
+    assert_eq!(formats.hex, "#FF5733");
+    assert!(formats.rgb.contains("255"));
+    assert!(formats.hsl.starts_with("hsl("));
 
-    #[test]
-    fn test_color_workflow() {
-        // Simulate a typical user workflow
-        let color = Color::from_hex("#FF5733").unwrap();
-        
-        // User can convert to different formats
-        let hex = color.to_hex();
-        let rgb = color.to_rgb_string();
-        let hsl = color.to_hsl_string();
-        
-        assert_eq!(hex, "#FF5733");
-        assert!(rgb.contains("255"));
-        assert!(hsl.contains("hsl"));
-    }
+    let mut config = Config::default();
+    config.color_history.insert(0, color.to_hex());
+    config.color_history.truncate(config.general.history_size);
+    assert_eq!(config.color_history, ["#FF5733"]);
+}
 
-    #[test]
-    fn test_config_and_history() {
-        let mut config = Config::default();
-        
-        // Simulate adding colors to history
-        config.color_history.push("#FF5733".to_string());
-        config.color_history.push("#33FF57".to_string());
-        
-        assert_eq!(config.color_history.len(), 2);
-        
-        // Verify history doesn't exceed limit
-        for i in 0..25 {
-            config.color_history.push(format!("#00000{:01X}", i % 16));
-        }
-        
-        config.color_history.truncate(config.general.history_size);
-        assert_eq!(config.color_history.len(), 20);
-    }
+#[test]
+fn ui_mode_selection_respects_remote_and_cli_contexts() {
+    let caps = Capabilities {
+        gui_supported: true,
+        tui_supported: true,
+        stdin_tty: true,
+        stdout_tty: true,
+        interactive_launch: true,
+        machine_output_requested: false,
+        tui_requires_formatting: true,
+        local_windows_session: false,
+        local_macos_session: false,
+    };
+    assert_eq!(
+        detect_ui_mode(
+            &Env::from_pairs(&[("SSH_CONNECTION", "client")]),
+            &caps,
+            None,
+            false
+        ),
+        UiMode::Tui,
+    );
+    assert_eq!(
+        detect_ui_mode(&Env::from_pairs(&[]), &caps, Some(UiMode::Cli), false),
+        UiMode::Cli,
+    );
+}
 
-    #[test]
-    fn test_color_picker_simulation() {
-        // Simulate picking a color and converting it
-        let picked_color = Color::from_rgb(128, 64, 192);
-        
-        // Get all formats
-        let formats = picked_color.to_all_formats();
-        
-        // Verify all formats are generated
-        assert!(!formats.hex.is_empty());
-        assert!(!formats.rgb.is_empty());
-        assert!(!formats.hsl.is_empty());
-        assert!(!formats.hsv.is_empty());
-        assert!(!formats.cmyk.is_empty());
-        assert!(!formats.lab.is_empty());
-        assert!(!formats.lch.is_empty());
-        assert!(!formats.oklab.is_empty());
-        assert!(!formats.oklch.is_empty());
-    }
-
-    #[test]
-    fn test_theme_switching() {
-        let mut config = Config::default();
-        assert_eq!(config.general.theme, "dark");
-        
-        // Simulate theme toggle
-        config.general.theme = "light".to_string();
-        assert_eq!(config.general.theme, "light");
-        
-        config.general.theme = "dark".to_string();
-        assert_eq!(config.general.theme, "dark");
-    }
-
-    #[test]
-    fn test_update_channel_switching() {
-        let mut config = Config::default();
-        assert_eq!(config.updates.channel, "stable");
-        
-        config.updates.channel = "beta".to_string();
-        assert_eq!(config.updates.channel, "beta");
-        
-        config.updates.channel = "daily".to_string();
-        assert_eq!(config.updates.channel, "daily");
-    }
+#[test]
+fn themes_and_history_settings_remain_mutable() {
+    let mut config = Config::default();
+    config.general.theme = ThemeMode::Light;
+    config.color_history = vec!["#FF5733".to_owned()];
+    assert_eq!(config.general.theme, ThemeMode::Light);
+    assert_eq!(config.color_history.len(), 1);
 }

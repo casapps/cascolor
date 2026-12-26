@@ -1,118 +1,58 @@
-.PHONY: help build release test clean
+.PHONY: help build release docker test clean
 
-PROJECT_NAME := cascolor
-ORGANIZATION := casapps
-VERSION := $(shell cat release.txt 2>/dev/null || echo "0.1.0")
-DOCKER_IMAGE := rust:latest
-BINARIES_DIR := ./binaries
-RELEASES_DIR := ./releases
-
-# Platform targets
-TARGETS := \
-	x86_64-unknown-linux-gnu \
-	aarch64-unknown-linux-gnu \
-	x86_64-pc-windows-gnu \
-	x86_64-apple-darwin \
-	aarch64-apple-darwin \
-	x86_64-unknown-freebsd
+PROJECT_NAME := $(shell sed -n 's/^project_name:[[:space:]]*//p' IDEA.md | head -n1 | tr -d '[:space:]')
+PROJECT_ORG := $(shell sed -n 's/^project_org:[[:space:]]*//p' IDEA.md | head -n1 | tr -d '[:space:]')
+INTERNAL_NAME := $(shell sed -n 's/^internal_name:[[:space:]]*//p' IDEA.md | head -n1 | tr -d '[:space:]')
+VERSION ?= $(shell v=; [ -r release.txt ] && v=$$(tr -d '[:space:]' < release.txt); if [ -n "$$v" ]; then echo "$$v"; else git rev-parse --short=7 HEAD 2>/dev/null || echo devel; fi)
+COMMIT_ID := $(shell git rev-parse --short=7 HEAD 2>/dev/null || echo N/A)
+BUILD_EPOCH := $(shell date -u +%s)
+BUILD_DATE := $(shell date -u -d '@$(BUILD_EPOCH)' +%Y-%m-%dT%H:%M:%SZ)
+TMP_ROOT ?= $(if $(TMPDIR),$(TMPDIR),$(HOME)/.local/tmp)
+PROJECT_TMP_DIR ?= $(TMP_ROOT)/$(PROJECT_ORG)/$(INTERNAL_NAME)
+BINDIR := $(PROJECT_TMP_DIR)/rust/bin
+RELDIR := $(PROJECT_TMP_DIR)/rust/release
+CARGO_CACHE ?= $(PROJECT_TMP_DIR)/rust/cargo
+SCCACHE_CACHE ?= $(PROJECT_TMP_DIR)/rust/sccache
+CARGO_TARGET ?= $(PROJECT_TMP_DIR)/rust/target
+CARGO_TARGET_MAX_MB := 40960
+DOCKER_MEM ?= 8g
+DOCKER_CPUS ?= 2
+DOCKER_TIMEOUT ?= 3600
+PROJECT_IMAGE := casjaysdev/rust:latest
+RUST_DOCKER = timeout -k 30 $(DOCKER_TIMEOUT) docker run --rm --no-healthcheck \
+	--name $(PROJECT_NAME)-$$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8) \
+	--memory=$(DOCKER_MEM) --cpus=$(DOCKER_CPUS) --cpu-shares=256 \
+	-e RUSTC_WRAPPER=sccache -e PROJECT_TMP_DIR=/project-tmp -e CARGO_TARGET_DIR=/project-tmp/rust/target \
+	-e VERSION=$(VERSION) -e COMMIT_ID=$(COMMIT_ID) -e BUILD_EPOCH=$(BUILD_EPOCH) \
+	-v "$(PWD)":/app -v "$(PROJECT_TMP_DIR)":/project-tmp \
+	-v "$(CARGO_CACHE)/registry":/usr/local/share/cargo/registry \
+	-v "$(CARGO_CACHE)/git":/usr/local/share/cargo/git \
+	-v "$(SCCACHE_CACHE)":/root/.cache/sccache -w /app $(PROJECT_IMAGE)
 
 help:
-	@echo "cascolor Makefile"
-	@echo ""
-	@echo "Usage:"
-	@echo "  make build     - Build all platforms (outputs to ./binaries)"
-	@echo "  make release   - Create GitHub release (outputs to ./releases)"
-	@echo "  make test      - Run all tests"
-	@echo "  make clean     - Clean build artifacts"
-	@echo ""
-	@echo "Environment Variables:"
-	@echo "  VERSION        - Override version from release.txt"
-	@echo ""
-	@echo "Current Version: $(VERSION)"
+	@printf '%s\n' 'Targets: build release docker test clean help' \
+		'build   Build a debug binary in the project temp directory' \
+		'release Build supported static release artifacts' \
+		'docker  Build the local runtime image' \
+		'test    Run format, lint, test, and docs checks in Docker' \
+		'clean   Remove project binaries and release outputs'
 
 build:
-	@echo "Building $(PROJECT_NAME) v$(VERSION) for all platforms..."
-	@mkdir -p $(BINARIES_DIR) $(RELEASES_DIR)
-	@chmod -R u+w $(BINARIES_DIR) $(RELEASES_DIR) 2>/dev/null || true
-	
-	@echo "Building x86_64-linux..."
-	@docker run --rm --platform linux/amd64 \
-		-v "$(PWD)":/workspace \
-		-v "$(PWD)/binaries":/output \
-		-w /workspace $(DOCKER_IMAGE) bash -c ' \
-		apt-get update -qq && \
-		apt-get install -y -qq libgtk-4-dev libadwaita-1-dev pkg-config && \
-		cargo build --release && \
-		strip target/release/$(PROJECT_NAME) 2>/dev/null || true && \
-		cp target/release/$(PROJECT_NAME) /output/$(PROJECT_NAME)-linux-x86_64 && \
-		chmod 755 /output/$(PROJECT_NAME)-linux-x86_64'
-	@echo "✓ Built linux-x86_64"
-	
-	@echo "Skipping aarch64-linux (requires native ARM64 hardware)"
-	@echo "✓ Skipped linux-aarch64"
-	
-	@echo "Skipping x86_64-windows (GTK4 not supported via MinGW cross-compile)"
-	@echo "✓ Skipped windows-x86_64"
-	
-	@echo "Building x86_64-macos..."
-	@echo "⚠ macOS builds require macOS host or osxcross toolchain (skipped)"
-	
-	@echo "Building aarch64-macos..."
-	@echo "⚠ macOS ARM64 builds require macOS host (skipped)"
-	
-	@echo "Building x86_64-freebsd..."
-	@echo "⚠ FreeBSD builds require FreeBSD host or specialized toolchain (skipped)"
-	
-	@cp $(BINARIES_DIR)/$(PROJECT_NAME)-linux-x86_64 $(BINARIES_DIR)/$(PROJECT_NAME) 2>/dev/null || true
-	@echo ""
-	@echo "✅ Build complete:"
-	@ls -lh $(BINARIES_DIR)/ 2>/dev/null || true
-
-test:
-	@echo "Running tests for $(PROJECT_NAME)..."
-	@docker run --rm -v "$(PWD)":/workspace -w /workspace $(DOCKER_IMAGE) bash -c ' \
-		cargo test --lib --no-fail-fast'
+	@mkdir -p "$(BINDIR)" "$(CARGO_CACHE)/registry" "$(CARGO_CACHE)/git" "$(SCCACHE_CACHE)" "$(CARGO_TARGET)"
+	$(RUST_DOCKER) sh -c 'if [ -d "$$CARGO_TARGET_DIR" ] && [ "$$(du -sm "$$CARGO_TARGET_DIR" | cut -f1)" -ge $(CARGO_TARGET_MAX_MB) ]; then cargo clean; fi; cargo build && cp "$$CARGO_TARGET_DIR/debug/$(PROJECT_NAME)" "/project-tmp/rust/bin/$(PROJECT_NAME)"'
 
 release:
-	@echo "Creating release for $(PROJECT_NAME) v$(VERSION)..."
-	@mkdir -p $(RELEASES_DIR)
-	@chmod -R u+w $(BINARIES_DIR) $(RELEASES_DIR) 2>/dev/null || true
-	
-	@if ! command -v gh >/dev/null 2>&1; then \
-		echo "❌ Error: 'gh' CLI not found. Install from https://cli.github.com/"; \
-		exit 1; \
-	fi
-	
-	@echo "Checking if release v$(VERSION) exists..."
-	@if gh release view v$(VERSION) >/dev/null 2>&1; then \
-		echo "Release v$(VERSION) exists, deleting..."; \
-		gh release delete v$(VERSION) -y --cleanup-tag || true; \
-	fi
-	
-	@echo "Copying binaries to releases..."
-	@cp $(BINARIES_DIR)/* $(RELEASES_DIR)/ 2>/dev/null || true
-	
-	@echo "Creating source archive..."
-	@docker run --rm \
-		-v "$(PWD)":/workspace \
-		-v "$(PWD)/releases":/releases \
-		-w /workspace $(DOCKER_IMAGE) bash -c ' \
-		git archive --format=tar.gz --prefix=$(PROJECT_NAME)-$(VERSION)/ HEAD > /releases/$(PROJECT_NAME)-$(VERSION)-source.tar.gz'
-	
-	@echo "Creating GitHub release v$(VERSION)..."
-	@gh release create v$(VERSION) \
-		--title "$(PROJECT_NAME) v$(VERSION)" \
-		--notes "Release $(VERSION)" \
-		$(RELEASES_DIR)/*
-	
-	@echo "✅ Release v$(VERSION) created successfully!"
-	@echo "Updating release.txt..."
-	@echo "$(VERSION)" > release.txt
+	@if [ -d "$(RELDIR)" ]; then rm -r -- "$(RELDIR)"; fi; mkdir -p "$(RELDIR)" "$(CARGO_CACHE)/registry" "$(CARGO_CACHE)/git" "$(SCCACHE_CACHE)" "$(CARGO_TARGET)"
+	$(RUST_DOCKER) sh -c 'set -eu; if [ -d "$$CARGO_TARGET_DIR" ] && [ "$$(du -sm "$$CARGO_TARGET_DIR" | cut -f1)" -ge $(CARGO_TARGET_MAX_MB) ]; then cargo clean; fi; for target in x86_64-unknown-linux-musl aarch64-unknown-linux-musl x86_64-pc-windows-gnu aarch64-pc-windows-gnullvm x86_64-apple-darwin aarch64-apple-darwin x86_64-unknown-freebsd; do if [ "$$target" = x86_64-unknown-linux-musl ]; then cargo --config .cargo/release-paths.toml build --release --target "$$target"; else cargo --config .cargo/release-paths.toml zigbuild --release --target "$$target"; fi; case "$$target" in x86_64-unknown-linux-musl) out=$(PROJECT_NAME)-linux-amd64 ;; aarch64-unknown-linux-musl) out=$(PROJECT_NAME)-linux-arm64 ;; x86_64-pc-windows-gnu) out=$(PROJECT_NAME)-windows-amd64.exe ;; aarch64-pc-windows-gnullvm) out=$(PROJECT_NAME)-windows-arm64.exe ;; x86_64-apple-darwin) out=$(PROJECT_NAME)-darwin-amd64 ;; aarch64-apple-darwin) out=$(PROJECT_NAME)-darwin-arm64 ;; x86_64-unknown-freebsd) out=$(PROJECT_NAME)-freebsd-amd64 ;; esac; suffix=; if [ "$$target" = x86_64-pc-windows-gnu ] || [ "$$target" = aarch64-pc-windows-gnullvm ]; then suffix=.exe; fi; cp "$$CARGO_TARGET_DIR/$$target/release/$(PROJECT_NAME)$$suffix" "/project-tmp/rust/release/$$out"; done'
+	$(RUST_DOCKER) sh -c 'set -eu; mkdir -p /project-tmp/runs; sbom_dir=$$(mktemp -d /project-tmp/runs/$(PROJECT_NAME)-sbom.XXXXXXXX); case "$$(realpath "$$sbom_dir")" in /project-tmp/runs/*) ;; *) exit 1 ;; esac; trap '\''rm -r -- "$$sbom_dir"'\'' EXIT; cp Cargo.toml Cargo.lock build.rs "$$sbom_dir/"; mkdir -p "$$sbom_dir/src"; cp src/main.rs "$$sbom_dir/src/main.rs"; if grep -q '\''path = "src/vendor/screenshots"'\'' Cargo.toml; then mkdir -p "$$sbom_dir/src/vendor"; cp -R src/vendor/screenshots "$$sbom_dir/src/vendor/screenshots"; fi; cargo cyclonedx --manifest-path "$$sbom_dir/Cargo.toml" --format json --override-filename $(PROJECT_NAME)-bom; cp "$$sbom_dir/$(PROJECT_NAME)-bom.json" /project-tmp/rust/release/$(PROJECT_NAME)-bom.json; cd /project-tmp/rust/release; find . -maxdepth 1 -type f ! -name sha256.txt ! -name sha512.txt -print | sed "s|^./||" | sort > "$$sbom_dir/release-assets.list"; xargs sha256sum < "$$sbom_dir/release-assets.list" > sha256.txt; xargs sha512sum < "$$sbom_dir/release-assets.list" > sha512.txt'
+
+docker:
+	@mkdir -p "$(CARGO_CACHE)/registry" "$(CARGO_CACHE)/git" "$(SCCACHE_CACHE)" "$(CARGO_TARGET)"
+	timeout -k 30 $(DOCKER_TIMEOUT) docker buildx build --load --provenance=false --resource memory=$(DOCKER_MEM) --resource cpu-quota=200000 --file docker/Dockerfile --build-arg PROJECT_ORG=$(PROJECT_ORG) --build-arg PROJECT_NAME=$(PROJECT_NAME) --build-arg VERSION=$(VERSION) --build-arg COMMIT_ID=$(COMMIT_ID) --build-arg BUILD_EPOCH=$(BUILD_EPOCH) --build-arg BUILD_DATE=$(BUILD_DATE) --annotation manifest:org.opencontainers.image.title=$(PROJECT_NAME) --annotation manifest:org.opencontainers.image.description=Cross-platform-color-picker-and-converter --annotation manifest:org.opencontainers.image.url=https://github.com/$(PROJECT_ORG)/$(PROJECT_NAME) --annotation manifest:org.opencontainers.image.source=https://github.com/$(PROJECT_ORG)/$(PROJECT_NAME) --annotation manifest:org.opencontainers.image.vendor=$(PROJECT_ORG) --annotation manifest:org.opencontainers.image.version=$(VERSION) --annotation manifest:org.opencontainers.image.revision=$(COMMIT_ID) --annotation manifest:org.opencontainers.image.created=$(BUILD_DATE) --annotation manifest:org.opencontainers.image.licenses=MIT --tag $(PROJECT_ORG)/$(PROJECT_NAME):latest .
+
+test:
+	@mkdir -p "$(CARGO_CACHE)/registry" "$(CARGO_CACHE)/git" "$(SCCACHE_CACHE)" "$(CARGO_TARGET)"
+	$(RUST_DOCKER) sh -c 'if [ -d "$$CARGO_TARGET_DIR" ] && [ "$$(du -sm "$$CARGO_TARGET_DIR" | cut -f1)" -ge $(CARGO_TARGET_MAX_MB) ]; then cargo clean; fi; cargo fmt --all --check && cargo clippy --workspace --all-targets --all-features -- -D warnings && cargo test --workspace --all-features --no-fail-fast && cargo doc --workspace --no-deps'
 
 clean:
-	@echo "Cleaning build artifacts..."
-	@docker run --rm -v "$(PWD)":/workspace -w /workspace $(DOCKER_IMAGE) bash -c 'rm -rf target/' || true
-	@mkdir -p $(BINARIES_DIR) $(RELEASES_DIR)
-	@chmod -R u+w $(BINARIES_DIR) $(RELEASES_DIR) 2>/dev/null || true
-	@rm -rf $(BINARIES_DIR)/* $(RELEASES_DIR)/* || true
-	@echo "✅ Clean complete"
+	@rm -r -- "$(BINDIR)" "$(RELDIR)" 2>/dev/null || true

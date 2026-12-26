@@ -1,6 +1,5 @@
 # Rust
 /target/
-Cargo.lock
 **/*.rs.bk
 *.pdb
 
@@ -124,4 +123,3 @@ $RECYCLE.BIN/
 # ignore work in progress files
 **/*.rewrite.sh
 **/*.refactor.sh
-

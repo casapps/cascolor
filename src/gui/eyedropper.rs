@@ -1,93 +1,41 @@
-// Eyedropper - Screen color picker
-// Platform-specific implementations
-
-use crate::color::CasColor;
+use screenshots::Screen;
 use std::fmt;
 
 #[derive(Debug)]
 pub enum EyedropperError {
-    NotImplemented,
-    PlatformError(String),
-    ScreenCaptureError(String),
+    Capture(String),
+    NoScreen,
 }
 
 impl fmt::Display for EyedropperError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            EyedropperError::NotImplemented => write!(f, "Eyedropper not yet implemented for this platform"),
-            EyedropperError::PlatformError(msg) => write!(f, "Platform error: {}", msg),
-            EyedropperError::ScreenCaptureError(msg) => write!(f, "Screen capture error: {}", msg),
+            Self::Capture(error) => write!(f, "could not capture the screen: {error}"),
+            Self::NoScreen => f.write_str("no screen is available for capture"),
         }
     }
 }
 
 impl std::error::Error for EyedropperError {}
 
-pub struct Eyedropper {
-    magnify_zoom: u8,
+pub struct CapturedScreen {
+    pub width: usize,
+    pub height: usize,
+    pub pixels: Vec<u8>,
 }
 
-impl Eyedropper {
-    pub fn new() -> Self {
-        Self {
-            magnify_zoom: 10,
-        }
-    }
-
-    #[cfg(target_os = "linux")]
-    pub fn pick_color(&mut self) -> Result<CasColor, EyedropperError> {
-        self.pick_color_linux()
-    }
-
-    #[cfg(target_os = "windows")]
-    pub fn pick_color(&mut self) -> Result<CasColor, EyedropperError> {
-        self.pick_color_windows()
-    }
-
-    #[cfg(target_os = "macos")]
-    pub fn pick_color(&mut self) -> Result<CasColor, EyedropperError> {
-        self.pick_color_macos()
-    }
-
-    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
-    pub fn pick_color(&mut self) -> Result<CasColor, EyedropperError> {
-        Err(EyedropperError::NotImplemented)
-    }
-
-    #[cfg(target_os = "linux")]
-    fn pick_color_linux(&mut self) -> Result<CasColor, EyedropperError> {
-        // TODO: Implement X11/Wayland screen capture
-        // Use screenshots crate to capture screen
-        // Use xcap for pixel reading
-        // Show magnified view
-        // Return color on click
-        
-        Err(EyedropperError::NotImplemented)
-    }
-
-    #[cfg(target_os = "windows")]
-    fn pick_color_windows(&mut self) -> Result<CasColor, EyedropperError> {
-        // TODO: Implement Windows GetPixel API
-        // SetCapture() for mouse tracking
-        // GetCursorPos() + GetPixel() for color
-        // Show overlay with magnified view
-        
-        Err(EyedropperError::NotImplemented)
-    }
-
-    #[cfg(target_os = "macos")]
-    fn pick_color_macos(&mut self) -> Result<CasColor, EyedropperError> {
-        // TODO: Implement Core Graphics API
-        // CGDisplayCreateImage() for screen capture
-        // CGEventTap for mouse tracking
-        // Show transparent overlay window
-        
-        Err(EyedropperError::NotImplemented)
-    }
-}
-
-impl Default for Eyedropper {
-    fn default() -> Self {
-        Self::new()
-    }
+pub fn capture_screen() -> Result<CapturedScreen, EyedropperError> {
+    let screen = Screen::all()
+        .map_err(|error| EyedropperError::Capture(error.to_string()))?
+        .into_iter()
+        .next()
+        .ok_or(EyedropperError::NoScreen)?;
+    let image = screen
+        .capture()
+        .map_err(|error| EyedropperError::Capture(error.to_string()))?;
+    Ok(CapturedScreen {
+        width: image.width() as usize,
+        height: image.height() as usize,
+        pixels: image.into_raw(),
+    })
 }

@@ -1,120 +1,161 @@
-use std::env;
-use std::process;
+use anyhow::{Result, anyhow};
+use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
+use clap_complete::{Shell, generate};
+use std::io;
 
-mod config;
-mod color;
-mod clipboard;
-mod update;
-mod version;
-mod gui;
-mod tui;
+use cascolor::{
+    color::CasColor,
+    config::Config,
+    runtime::{Capabilities, Env, UiMode, detect_ui_mode},
+};
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "cascolor",
+    version = cascolor::version::VERSION,
+    about = "Pick, inspect, and convert colors"
+)]
+struct Args {
+    #[arg(long, value_enum)]
+    ui: Option<UiModeArg>,
+    #[arg(long)]
+    plain: bool,
+    #[arg(long)]
+    json: bool,
+    #[arg(long)]
+    quiet: bool,
+    #[arg(long, value_parser = ["completions", "init"], help = "Print shell completions or shell init command")]
+    shell: Option<String>,
+    #[arg(value_parser = ["bash", "zsh", "fish", "powershell", "pwsh", "sh", "dash", "ksh"], requires = "shell")]
+    shell_name: Option<String>,
+    #[command(subcommand)]
+    command: Option<Command>,
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum UiModeArg {
+    Gui,
+    Tui,
+    Cli,
+}
+
+#[derive(Debug, Subcommand)]
+enum Command {
+    Convert { color: String },
+}
 
 fn main() {
-    if let Err(e) = run() {
-        eprintln!("Error: {}", e);
-        process::exit(1);
+    if let Err(error) = run() {
+        eprintln!("cascolor: {error:#}");
+        std::process::exit(1);
     }
 }
 
-fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let args: Vec<String> = env::args().collect();
+fn run() -> Result<()> {
+    let args = Args::parse();
+    if let Some(action) = &args.shell {
+        return shell_action(action, args.shell_name.as_deref());
+    }
+    let config = Config::load();
+    if let Some(Command::Convert { color }) = args.command {
+        let color = CasColor::parse(&color).map_err(|error| anyhow!(error))?;
+        if args.json {
+            let formats = color.to_all_formats();
+            println!("{}", serde_json::to_string(&formats_json(formats))?);
+        } else if !args.quiet {
+            println!("{}", color.to_all_formats());
+        }
+        return Ok(());
+    }
 
-    // Handle CLI flags
-    if args.len() > 1 {
-        match args[1].as_str() {
-            "--help" => {
-                print_help();
-                process::exit(0);
-            }
-            "--version" => {
-                version::print_version();
-                process::exit(0);
-            }
-            "--update" => {
-                let channel = args.get(2).map(|s| s.as_str()).unwrap_or("stable");
-                match update::check_for_updates(channel) {
-                    Ok(has_update) => {
-                        if has_update {
-                            println!("Update available! Use cascolor --update {} to install.", channel);
-                        } else {
-                            println!("No update available.");
-                        }
-                        process::exit(0);
-                    }
-                    Err(e) => {
-                        if matches!(e, update::UpdateError::NotFound) {
-                            println!("No update available.");
-                            process::exit(0);
-                        } else {
-                            eprintln!("Update check failed: {}", e);
-                            process::exit(1);
-                        }
-                    }
-                }
-            }
-            _ => {
-                eprintln!("Unknown option: {}", args[1]);
-                eprintln!("Use --help for usage information");
-                process::exit(1);
-            }
+    let command_mode = args.ui.map(|mode| match mode {
+        UiModeArg::Gui => UiMode::Gui,
+        UiModeArg::Tui => UiMode::Tui,
+        UiModeArg::Cli => UiMode::Cli,
+    });
+    let configured_mode = config.ui.mode.as_deref().and_then(parse_ui_mode);
+    let environment_mode = std::env::var("CASCOLOR_UI")
+        .ok()
+        .as_deref()
+        .and_then(parse_ui_mode);
+    let forced = command_mode.or(configured_mode).or(environment_mode);
+    let mode = detect_ui_mode(
+        &Env::from_process(),
+        &Capabilities::from_process(),
+        forced,
+        args.plain || args.json || args.quiet,
+    );
+    match mode {
+        UiMode::Gui => cascolor::gui::run(config).map_err(|error| anyhow!(error.to_string())),
+        UiMode::Tui => cascolor::tui::run(config).map_err(|error| anyhow!(error)),
+        UiMode::Cli => {
+            println!("cascolor — use `cascolor convert <color>` or run with --ui gui/--ui tui");
+            Ok(())
         }
     }
+}
 
-    // Display detection logic
-    let use_tui = should_use_tui();
-    let config = config::Config::load();
-
-    if use_tui {
-        tui::run(config)?;
-        Ok(())
-    } else {
-        gui::run(config).map_err(|e| Box::new(std::io::Error::new(std::io::ErrorKind::Other, e.to_string())) as Box<dyn std::error::Error>)
+fn parse_ui_mode(value: &str) -> Option<UiMode> {
+    match value {
+        "gui" => Some(UiMode::Gui),
+        "tui" => Some(UiMode::Tui),
+        "cli" => Some(UiMode::Cli),
+        _ => None,
     }
 }
 
-fn should_use_tui() -> bool {
-    // Check if SSH connection
-    if env::var("SSH_CONNECTION").is_ok() || env::var("SSH_CLIENT").is_ok() || env::var("SSH_TTY").is_ok() {
-        return true;
-    }
-
-    // Check for display environment - must be non-empty
-    let has_display = env::var("DISPLAY")
-        .ok()
-        .filter(|d| !d.is_empty())
-        .is_some() 
-        || env::var("WAYLAND_DISPLAY")
-        .ok()
-        .filter(|d| !d.is_empty())
-        .is_some();
-    
-    !has_display
+fn formats_json(formats: cascolor::color::ColorFormats) -> serde_json::Value {
+    serde_json::json!({
+        "hex": formats.hex,
+        "rgb": formats.rgb,
+        "hsl": formats.hsl,
+        "hsv": formats.hsv,
+        "cmyk": formats.cmyk,
+        "lab": formats.lab,
+        "lch": formats.lch,
+        "luv": formats.luv,
+        "xyz": formats.xyz,
+        "oklab": formats.oklab,
+        "oklch": formats.oklch,
+        "css_name": formats.css_name,
+    })
 }
 
-fn print_help() {
-    println!("cascolor - Beautiful cross-platform color picker
-
-USAGE:
-    cascolor [OPTIONS]
-
-OPTIONS:
-    --help              Show this help message
-    --version           Show version information
-    --update [channel]  Check for updates (stable, beta, daily)
-
-DESCRIPTION:
-    A beautiful color picker with support for HEX, RGB, RGBA, HSL, HSLA,
-    HSV, CMYK, Lab, and more. Features eyedropper tool, color history,
-    and cross-platform support.
-
-    Automatically detects display environment:
-    - GUI mode: When display is available (X11/Wayland/Windows/macOS)
-    - TUI mode: For remote sessions or no display
-
-CONFIG:
-    Linux/BSD:  ~/.config/casapps/cascolor/config.toml
-    macOS:      ~/Library/Application Support/casapps/cascolor/config.toml
-    Windows:    %APPDATA%\\casapps\\cascolor\\config.toml
-
-For more information, visit: https://github.com/casapps/cascolor");
+fn shell_action(action: &str, requested_shell: Option<&str>) -> Result<()> {
+    let shell = requested_shell
+        .map(str::to_owned)
+        .or_else(|| {
+            std::env::var("SHELL")
+                .ok()
+                .and_then(|path| path.rsplit('/').next().map(str::to_owned))
+        })
+        .unwrap_or_else(|| "bash".to_owned());
+    if action == "init" {
+        let line = match shell.as_str() {
+            "bash" | "zsh" => format!("source <(cascolor shell completions {shell})"),
+            "fish" => "cascolor shell completions fish | source".to_owned(),
+            "powershell" | "pwsh" => {
+                format!("cascolor shell completions {shell} | Out-String | Invoke-Expression")
+            }
+            "sh" | "dash" | "ksh" => {
+                "# cascolor completions are unavailable for this shell".to_owned()
+            }
+            _ => return Err(anyhow!("unsupported shell: {shell}")),
+        };
+        println!("{line}");
+        return Ok(());
+    }
+    if action != "completions" {
+        return Err(anyhow!("expected `completions` or `init`"));
+    }
+    let shell = match shell.as_str() {
+        "bash" => Shell::Bash,
+        "zsh" => Shell::Zsh,
+        "fish" => Shell::Fish,
+        "powershell" | "pwsh" => Shell::PowerShell,
+        "sh" | "dash" | "ksh" => return Err(anyhow!("completions are unavailable for {shell}")),
+        _ => return Err(anyhow!("unsupported shell: {shell}")),
+    };
+    generate(shell, &mut Args::command(), "cascolor", &mut io::stdout());
+    Ok(())
 }

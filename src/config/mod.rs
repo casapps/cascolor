@@ -1,9 +1,10 @@
 // Configuration management
 
 use serde::{Deserialize, Serialize};
-use std::fs;
-use std::path::PathBuf;
 use std::fmt;
+use std::fs;
+use std::io::Write;
+use std::path::PathBuf;
 
 #[derive(Debug)]
 pub enum ConfigError {
@@ -44,7 +45,7 @@ impl From<toml::ser::Error> for ConfigError {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Config {
     #[serde(default)]
     pub general: GeneralConfig,
@@ -69,7 +70,6 @@ pub struct GeneralConfig {
 pub enum ThemeMode {
     Dark,
     Light,
-    System,
     Auto,
 }
 
@@ -93,17 +93,8 @@ pub struct UiConfig {
     pub remember_window_position: bool,
     #[serde(default = "default_format")]
     pub default_color_format: String,
-}
-
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            general: GeneralConfig::default(),
-            updates: UpdateConfig::default(),
-            ui: UiConfig::default(),
-            color_history: Vec::new(),
-        }
-    }
+    #[serde(default)]
+    pub mode: Option<String>,
 }
 
 impl Default for GeneralConfig {
@@ -132,6 +123,7 @@ impl Default for UiConfig {
             show_system_tray: true,
             remember_window_position: true,
             default_color_format: default_format(),
+            mode: None,
         }
     }
 }
@@ -169,7 +161,7 @@ impl Config {
 
     fn try_load() -> Result<Self, ConfigError> {
         let path = Self::config_path()?;
-        
+
         if path.exists() {
             let contents = fs::read_to_string(&path)?;
             Ok(toml::from_str(&contents)?)
@@ -180,25 +172,29 @@ impl Config {
 
     pub fn save(&self) -> Result<(), ConfigError> {
         let path = Self::config_path()?;
-        
+
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
 
         let contents = toml::to_string_pretty(self)?;
-        fs::write(&path, contents)?;
+        let parent = path.parent().ok_or(ConfigError::InvalidPath)?;
+        let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
+        temporary.write_all(contents.as_bytes())?;
+        temporary.as_file().sync_all()?;
+        temporary.persist(&path).map_err(|error| error.error)?;
 
         Ok(())
     }
 
-    fn config_path() -> Result<PathBuf, ConfigError> {
+    pub fn config_path() -> Result<PathBuf, ConfigError> {
         let mut path = dirs::config_dir().ok_or(ConfigError::InvalidPath)?;
         path.push("casapps");
         path.push("cascolor");
         path.push("config.toml");
         Ok(path)
     }
-    
+
     pub fn config_path_string() -> String {
         Self::config_path()
             .map(|p| p.display().to_string())

@@ -5,13 +5,12 @@ set -e
 # Detects platform and downloads appropriate binary
 
 REPO="casapps/cascolor"
-INSTALL_DIR="/usr/local/bin"
+INSTALL_DIR="${HOME}/.local/bin"
 BIN_NAME="cascolor"
 
 # Colors
 RED='\033[0;31m'
 GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
 NC='\033[0m' # No Color
 
 echo "cascolor installer"
@@ -24,10 +23,10 @@ ARCH=$(uname -m)
 
 case "$ARCH" in
     x86_64|amd64)
-        ARCH="x86_64"
+        ARCH="amd64"
         ;;
     aarch64|arm64)
-        ARCH="aarch64"
+        ARCH="arm64"
         ;;
     *)
         echo -e "${RED}Error: Unsupported architecture: $ARCH${NC}"
@@ -40,8 +39,8 @@ case "$OS" in
         BINARY_NAME="${BIN_NAME}-linux-${ARCH}"
         ;;
     darwin)
-        OS="macos"
-        BINARY_NAME="${BIN_NAME}-macos-${ARCH}"
+        OS="darwin"
+        BINARY_NAME="${BIN_NAME}-darwin-${ARCH}"
         ;;
     freebsd)
         BINARY_NAME="${BIN_NAME}-freebsd-${ARCH}"
@@ -86,13 +85,10 @@ chmod +x "$TMP_FILE"
 echo ""
 echo "Installing to $INSTALL_DIR/$BIN_NAME..."
 
-if [ -w "$INSTALL_DIR" ]; then
-    mv "$TMP_FILE" "$INSTALL_DIR/$BIN_NAME"
-else
-    echo -e "${YELLOW}Requires sudo for installation...${NC}"
-    sudo mv "$TMP_FILE" "$INSTALL_DIR/$BIN_NAME"
-fi
+mkdir -p "$INSTALL_DIR"
+mv "$TMP_FILE" "$INSTALL_DIR/$BIN_NAME"
 
 echo -e "${GREEN}✓ Installation complete!${NC}"
 echo ""
 echo "Run: $BIN_NAME --help"
+echo "Add $INSTALL_DIR to PATH if it is not already present."

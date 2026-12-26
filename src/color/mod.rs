@@ -9,6 +9,30 @@ pub enum ColorFormat {
     Hsl,
     Hsv,
     Cmyk,
+    Lab,
+    Lch,
+    Luv,
+    Xyz,
+    Oklab,
+    Oklch,
+    CssName,
+}
+
+impl ColorFormat {
+    pub const ALL: [Self; 12] = [
+        Self::Hex,
+        Self::Rgb,
+        Self::Hsl,
+        Self::Hsv,
+        Self::Cmyk,
+        Self::Lab,
+        Self::Lch,
+        Self::Luv,
+        Self::Xyz,
+        Self::Oklab,
+        Self::Oklch,
+        Self::CssName,
+    ];
 }
 
 impl fmt::Display for ColorFormat {
@@ -19,6 +43,13 @@ impl fmt::Display for ColorFormat {
             ColorFormat::Hsl => write!(f, "HSL"),
             ColorFormat::Hsv => write!(f, "HSV"),
             ColorFormat::Cmyk => write!(f, "CMYK"),
+            ColorFormat::Lab => write!(f, "Lab"),
+            ColorFormat::Lch => write!(f, "LCh"),
+            ColorFormat::Luv => write!(f, "Luv"),
+            ColorFormat::Xyz => write!(f, "XYZ"),
+            ColorFormat::Oklab => write!(f, "Oklab"),
+            ColorFormat::Oklch => write!(f, "Oklch"),
+            ColorFormat::CssName => write!(f, "CSS name"),
         }
     }
 }
@@ -36,19 +67,29 @@ impl CasColor {
     }
 
     pub fn from_hex(hex: &str) -> Result<Self, String> {
-        let hex = hex.trim_start_matches('#');
-        if hex.len() != 6 {
-            return Err("Invalid hex color".to_string());
+        let hex = hex.strip_prefix('#').unwrap_or(hex);
+        let expanded;
+        let hex = if hex.len() == 3 {
+            expanded = hex.chars().flat_map(|ch| [ch, ch]).collect::<String>();
+            expanded.as_str()
+        } else {
+            hex
+        };
+        if hex.len() != 6 || !hex.is_ascii() {
+            return Err("Expected a three- or six-digit hexadecimal color".to_owned());
         }
 
-        let r = u8::from_str_radix(&hex[0..2], 16).map_err(|_| "Invalid hex")?;
-        let g = u8::from_str_radix(&hex[2..4], 16).map_err(|_| "Invalid hex")?;
-        let b = u8::from_str_radix(&hex[4..6], 16).map_err(|_| "Invalid hex")?;
+        let r = u8::from_str_radix(&hex[0..2], 16).map_err(|_| "Invalid hex color")?;
+        let g = u8::from_str_radix(&hex[2..4], 16).map_err(|_| "Invalid hex color")?;
+        let b = u8::from_str_radix(&hex[4..6], 16).map_err(|_| "Invalid hex color")?;
 
         Ok(Self::from_rgb(r, g, b))
     }
 
     pub fn from_hsl(h: f32, s: f32, l: f32) -> Self {
+        let h = h.rem_euclid(360.0);
+        let s = s.clamp(0.0, 1.0);
+        let l = l.clamp(0.0, 1.0);
         let c = (1.0 - (2.0 * l - 1.0).abs()) * s;
         let x = c * (1.0 - ((h / 60.0) % 2.0 - 1.0).abs());
         let m = l - c / 2.0;
@@ -63,13 +104,16 @@ impl CasColor {
         };
 
         Self::from_rgb(
-            ((r + m) * 255.0) as u8,
-            ((g + m) * 255.0) as u8,
-            ((b + m) * 255.0) as u8,
+            ((r + m) * 255.0).round() as u8,
+            ((g + m) * 255.0).round() as u8,
+            ((b + m) * 255.0).round() as u8,
         )
     }
 
     pub fn from_hsv(h: f32, s: f32, v: f32) -> Self {
+        let h = h.rem_euclid(360.0);
+        let s = s.clamp(0.0, 1.0);
+        let v = v.clamp(0.0, 1.0);
         let c = v * s;
         let x = c * (1.0 - ((h / 60.0) % 2.0 - 1.0).abs());
         let m = v - c;
@@ -84,9 +128,9 @@ impl CasColor {
         };
 
         Self::from_rgb(
-            ((r + m) * 255.0) as u8,
-            ((g + m) * 255.0) as u8,
-            ((b + m) * 255.0) as u8,
+            ((r + m) * 255.0).round() as u8,
+            ((g + m) * 255.0).round() as u8,
+            ((b + m) * 255.0).round() as u8,
         )
     }
 
@@ -178,5 +222,250 @@ impl CasColor {
         let y = (1.0 - b - k) / (1.0 - k);
 
         (c, m, y, k)
+    }
+
+    pub fn parse(value: &str) -> Result<Self, String> {
+        let value = value.trim();
+        if value.starts_with('#') || value.len() == 3 || value.len() == 6 {
+            return Self::from_hex(value);
+        }
+        let Some((name, body)) = value.split_once('(') else {
+            return Self::parse_css_color(value);
+        };
+        let body = body
+            .strip_suffix(')')
+            .ok_or_else(|| "Color function must end with ')'".to_owned())?;
+        let values: Vec<&str> = body.split(',').map(str::trim).collect();
+        match name.trim().to_ascii_lowercase().as_str() {
+            "rgb" if values.len() == 3 => {
+                let parsed: Result<Vec<u8>, _> = values.iter().map(|value| value.parse()).collect();
+                let rgb =
+                    parsed.map_err(|_| "RGB channels must be integers from 0 to 255".to_owned())?;
+                Ok(Self::from_rgb(rgb[0], rgb[1], rgb[2]))
+            }
+            "hsl" | "hsv" if values.len() == 3 => {
+                let first = values[0]
+                    .trim_end_matches("deg")
+                    .parse::<f32>()
+                    .map_err(|_| "Hue must be numeric".to_owned())?;
+                let second = values[1]
+                    .trim_end_matches('%')
+                    .parse::<f32>()
+                    .map_err(|_| "Saturation must be numeric".to_owned())?
+                    / 100.0;
+                let third = values[2]
+                    .trim_end_matches('%')
+                    .parse::<f32>()
+                    .map_err(|_| "Lightness or value must be numeric".to_owned())?
+                    / 100.0;
+                if name.trim().eq_ignore_ascii_case("hsl") {
+                    Ok(Self::from_hsl(first, second, third))
+                } else {
+                    Ok(Self::from_hsv(first, second, third))
+                }
+            }
+            _ => Self::parse_css_color(value),
+        }
+    }
+
+    fn parse_css_color(value: &str) -> Result<Self, String> {
+        csscolorparser::Color::from_html(value)
+            .map(|color| {
+                let [r, g, b, _] = color.to_rgba8();
+                Self::from_rgb(r, g, b)
+            })
+            .map_err(|error| format!("Invalid CSS color: {error}"))
+    }
+
+    pub fn css_name(&self) -> Option<&'static str> {
+        let [r, g, b, _] =
+            csscolorparser::Color::from_rgba8(self.r, self.g, self.b, 255).to_rgba8();
+        csscolorparser::Color::from_rgba8(r, g, b, 255).name()
+    }
+
+    pub fn to_rgb_string(&self) -> String {
+        let (r, g, b) = self.to_rgb();
+        format!("rgb({r}, {g}, {b})")
+    }
+
+    pub fn to_hsl_string(&self) -> String {
+        let (h, s, l) = self.to_hsl();
+        format!("hsl({h:.0}, {:.0}%, {:.0}%)", s * 100.0, l * 100.0)
+    }
+
+    pub fn to_lab(&self) -> (f32, f32, f32) {
+        let (r, g, b) = self.to_linear_rgb();
+        let x = (0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047;
+        let y = 0.2126729 * r + 0.7151522 * g + 0.0721750 * b;
+        let z = (0.0193339 * r + 0.119_192 * g + 0.9503041 * b) / 1.08883;
+        let f = |value: f32| {
+            if value > 0.008856452 {
+                value.cbrt()
+            } else {
+                7.787037 * value + 16.0 / 116.0
+            }
+        };
+        let (fx, fy, fz) = (f(x), f(y), f(z));
+        (116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz))
+    }
+
+    pub fn to_xyz(&self) -> (f32, f32, f32) {
+        let (r, g, b) = self.to_linear_rgb();
+        (
+            (0.4124564 * r + 0.3575761 * g + 0.1804375 * b) * 100.0,
+            (0.2126729 * r + 0.7151522 * g + 0.0721750 * b) * 100.0,
+            (0.0193339 * r + 0.119_192 * g + 0.9503041 * b) * 100.0,
+        )
+    }
+
+    pub fn to_lch(&self) -> (f32, f32, f32) {
+        let (l, a, b) = self.to_lab();
+        (l, a.hypot(b), b.atan2(a).to_degrees().rem_euclid(360.0))
+    }
+
+    pub fn to_luv(&self) -> (f32, f32, f32) {
+        let (r, g, b) = self.to_linear_rgb();
+        let x = 0.4124564 * r + 0.3575761 * g + 0.1804375 * b;
+        let y = 0.2126729 * r + 0.7151522 * g + 0.0721750 * b;
+        let z = 0.0193339 * r + 0.119_192 * g + 0.9503041 * b;
+        let denominator = x + 15.0 * y + 3.0 * z;
+        let (u_prime, v_prime) = if denominator == 0.0 {
+            (0.0, 0.0)
+        } else {
+            (4.0 * x / denominator, 9.0 * y / denominator)
+        };
+        let un = 4.0 * 0.95047 / (0.95047 + 15.0 + 3.0 * 1.08883);
+        let vn = 9.0 / (0.95047 + 15.0 + 3.0 * 1.08883);
+        let yr = y;
+        let l = if yr > 0.008856452 {
+            116.0 * yr.cbrt() - 16.0
+        } else {
+            903.3 * yr
+        };
+        (l, 13.0 * l * (u_prime - un), 13.0 * l * (v_prime - vn))
+    }
+
+    pub fn to_oklab(&self) -> (f32, f32, f32) {
+        let (r, g, b) = self.to_linear_rgb();
+        let l = (0.412_221_46 * r + 0.536_332_55 * g + 0.051_445_995 * b).cbrt();
+        let m = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b).cbrt();
+        let s = (0.088_302_46 * r + 0.281_718_85 * g + 0.629_978_7 * b).cbrt();
+        (
+            0.210_454_26 * l + 0.793_617_8 * m - 0.004_072_047 * s,
+            1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s,
+            0.025_904_037 * l + 0.782_771_77 * m - 0.808_675_77 * s,
+        )
+    }
+
+    pub fn to_oklch(&self) -> (f32, f32, f32) {
+        let (l, a, b) = self.to_oklab();
+        (l, a.hypot(b), b.atan2(a).to_degrees().rem_euclid(360.0))
+    }
+
+    pub fn to_all_formats(&self) -> ColorFormats {
+        let (vh, vs, v) = self.to_hsv();
+        let (c, m, y, k) = self.to_cmyk();
+        let (lab_l, lab_a, lab_b) = self.to_lab();
+        let (lch_l, lch_c, lch_h) = self.to_lch();
+        let (luv_l, luv_u, luv_v) = self.to_luv();
+        let (xyz_x, xyz_y, xyz_z) = self.to_xyz();
+        let (ok_l, ok_a, ok_b) = self.to_oklab();
+        let (oklch_l, oklch_c, oklch_h) = self.to_oklch();
+        ColorFormats {
+            hex: self.to_hex(),
+            rgb: self.to_rgb_string(),
+            hsl: self.to_hsl_string(),
+            hsv: format!("hsv({vh:.0}, {:.0}%, {:.0}%)", vs * 100.0, v * 100.0),
+            cmyk: format!(
+                "cmyk({:.0}%, {:.0}%, {:.0}%, {:.0}%)",
+                c * 100.0,
+                m * 100.0,
+                y * 100.0,
+                k * 100.0
+            ),
+            lab: format!("lab({lab_l:.2}% {lab_a:.2} {lab_b:.2})"),
+            lch: format!("lch({lch_l:.2}% {lch_c:.2} {lch_h:.2})"),
+            luv: format!("luv({luv_l:.2}% {luv_u:.2} {luv_v:.2})"),
+            xyz: format!("xyz({xyz_x:.2} {xyz_y:.2} {xyz_z:.2})"),
+            oklab: format!("oklab({ok_l:.4} {ok_a:.4} {ok_b:.4})"),
+            oklch: format!("oklch({oklch_l:.4} {oklch_c:.4} {oklch_h:.2})"),
+            css_name: self.css_name().unwrap_or("—").to_owned(),
+        }
+    }
+
+    pub fn format(&self, format: ColorFormat) -> String {
+        let values = self.to_all_formats();
+        match format {
+            ColorFormat::Hex => values.hex,
+            ColorFormat::Rgb => values.rgb,
+            ColorFormat::Hsl => values.hsl,
+            ColorFormat::Hsv => values.hsv,
+            ColorFormat::Cmyk => values.cmyk,
+            ColorFormat::Lab => values.lab,
+            ColorFormat::Lch => values.lch,
+            ColorFormat::Luv => values.luv,
+            ColorFormat::Xyz => values.xyz,
+            ColorFormat::Oklab => values.oklab,
+            ColorFormat::Oklch => values.oklch,
+            ColorFormat::CssName => values.css_name,
+        }
+    }
+
+    fn to_linear_rgb(self) -> (f32, f32, f32) {
+        let linear = |channel: u8| {
+            let value = channel as f32 / 255.0;
+            if value <= 0.04045 {
+                value / 12.92
+            } else {
+                ((value + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        (linear(self.r), linear(self.g), linear(self.b))
+    }
+}
+
+impl Default for CasColor {
+    fn default() -> Self {
+        Self::from_rgb(0, 0, 0)
+    }
+}
+
+impl fmt::Display for CasColor {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.to_hex())
+    }
+}
+
+pub type Color = CasColor;
+
+pub struct ColorFormats {
+    pub hex: String,
+    pub rgb: String,
+    pub hsl: String,
+    pub hsv: String,
+    pub cmyk: String,
+    pub lab: String,
+    pub lch: String,
+    pub luv: String,
+    pub xyz: String,
+    pub oklab: String,
+    pub oklch: String,
+    pub css_name: String,
+}
+
+impl fmt::Display for ColorFormats {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        writeln!(f, "HEX   {}", self.hex)?;
+        writeln!(f, "RGB   {}", self.rgb)?;
+        writeln!(f, "HSL   {}", self.hsl)?;
+        writeln!(f, "HSV   {}", self.hsv)?;
+        writeln!(f, "CMYK  {}", self.cmyk)?;
+        writeln!(f, "Lab   {}", self.lab)?;
+        writeln!(f, "LCh   {}", self.lch)?;
+        writeln!(f, "Luv   {}", self.luv)?;
+        writeln!(f, "XYZ   {}", self.xyz)?;
+        writeln!(f, "Oklab {}", self.oklab)?;
+        writeln!(f, "CSS   {}", self.css_name)?;
+        write!(f, "Oklch {}", self.oklch)
     }
 }

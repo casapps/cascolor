@@ -1,0 +1,18 @@
+services:
+  test:
+    image: casjaysdev/rust:latest
+    working_dir: /app
+    volumes:
+      - ..:/app
+      - ${PROJECT_TMP_DIR:?set PROJECT_TMP_DIR}/rust/cargo/registry:/usr/local/share/cargo/registry
+      - ${PROJECT_TMP_DIR:?set PROJECT_TMP_DIR}/rust/cargo/git:/usr/local/share/cargo/git
+      - ${PROJECT_TMP_DIR:?set PROJECT_TMP_DIR}/rust/sccache:/root/.cache/sccache
+      - ${PROJECT_TMP_DIR:?set PROJECT_TMP_DIR}/rust/target:/project-tmp/rust/target
+    environment:
+      RUSTC_WRAPPER: sccache
+      PROJECT_TMP_DIR: /project-tmp
+      CARGO_TARGET_DIR: /project-tmp/rust/target
+    mem_limit: 8g
+    cpus: 2
+    entrypoint: ["sh", "-c"]
+    command: ["cargo fmt --all --check && cargo clippy --workspace --all-targets --all-features -- -D warnings && cargo test --workspace --all-features --no-fail-fast && cargo doc --workspace --no-deps"]
