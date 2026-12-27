@@ -1,33 +1,64 @@
-# Docker
+# Docker development and display forwarding
 
-The root Makefile builds with `casjaysdev/rust:latest`, keeps Cargo output in the project-scoped temp directory, and produces a static Linux runtime image with `make docker`. Build metadata is attached as OCI manifest annotations.
+The root Makefile runs Cargo only inside `casjaysdev/rust:latest`. It places Cargo registry and compiler caches, binaries, and release artifacts in the project-scoped temporary directory `${TMPDIR:-$HOME/.local/tmp}/casapps/cascolor/`. Build and test containers are named `cascolor-XXXXXXXX`, have resource and time limits, and remove themselves at exit.
 
-For a plain CLI invocation, set `PROJECT_IMAGE` to the image built by `make docker` and run `docker compose -f docker/docker-compose.yml run --rm app`. That service defaults to `--help`.
+The production image is built locally with `make docker`. It uses the statically linked Linux binary and includes the runtime display libraries needed by the GUI's dynamically loaded X11 and Wayland backends. Compose files in this directory are for human use. The test compose file is provided for the project test scripts.
 
-## X11
+## CLI container
 
-Set `PROJECT_IMAGE`, `UID`, `GID`, `DISPLAY`, and `XAUTHORITY`. Grant access to the current local user, run the profile, then revoke that grant:
+Build the local image and run its CLI service:
 
 ```sh
-xhost +SI:localuser:"$(id -un)"
-docker compose -f docker/docker-compose.yml --profile x11 run --rm gui-x11
-xhost -SI:localuser:"$(id -un)"
+make docker
+PROJECT_IMAGE=casapps/cascolor:latest docker compose -f docker/docker-compose.yml run --rm app
 ```
 
-The container mounts the X11 socket read/write and Xauthority read-only. Never use unrestricted `xhost +`.
+The `app` service runs `--help` by default. Compose services use non-interactive commands without allocating a TTY.
 
-## Wayland
+## X11 forwarding
 
-Set `PROJECT_IMAGE`, `UID`, `GID`, `XDG_RUNTIME_DIR`, and `WAYLAND_DISPLAY`, then run:
+Set the local image, target user and group IDs, display, and Xauthority file for the current session. Grant X access only to the current local user, start the GUI service, and revoke the grant when it exits:
 
 ```sh
+PROJECT_IMAGE=casapps/cascolor:latest
+APP_UID="$(id -u)"
+APP_GID="$(id -g)"
+export PROJECT_IMAGE APP_UID APP_GID DISPLAY XAUTHORITY
+xhost +SI:localuser:"$(id -un)"
+trap 'xhost -SI:localuser:"$(id -un)"' EXIT INT TERM
+docker compose -f docker/docker-compose.yml --profile x11 run --rm gui-x11
+```
+
+The service mounts `/tmp/.X11-unix` read/write and the selected Xauthority file read-only. Never use unrestricted `xhost +`.
+
+## Wayland forwarding
+
+Set the local image, target user and group IDs, runtime directory, and Wayland socket, then run:
+
+```sh
+PROJECT_IMAGE=casapps/cascolor:latest
+APP_UID="$(id -u)"
+APP_GID="$(id -g)"
+export PROJECT_IMAGE APP_UID APP_GID XDG_RUNTIME_DIR WAYLAND_DISPLAY
 docker compose -f docker/docker-compose.yml --profile wayland run --rm gui-wayland
 ```
 
-The compositor socket is mounted at `/tmp/xdg/$WAYLAND_DISPLAY` and the container uses `XDG_RUNTIME_DIR=/tmp/xdg`.
+The service mounts only the selected compositor socket at `/tmp/xdg/$WAYLAND_DISPLAY` and sets `XDG_RUNTIME_DIR=/tmp/xdg`.
 
-## Development
+## Container identity
 
-Set `PROJECT_ORG`, `PROJECT_NAME`, and `BUILD_EPOCH`, then run `docker compose -f docker/docker-compose.dev.yml run --rm app --help`. Its `x11` and `wayland` profiles forward their matching display sockets using the same environment variables described above.
+The image starts the application as the container entrypoint. `APP_UID` and `APP_GID` are numeric target IDs passed to the binary, which creates and secures its runtime directories before dropping privileges. The Compose services pass these values to the binary; direct `docker run` users may set them explicitly. They do not affect normal local application launches.
 
-The Compose files are examples for human use. The Makefile is the supported local build and test interface.
+## Development image
+
+The development Compose file builds `docker/Dockerfile.dev` using `PROJECT_ORG`, `PROJECT_NAME`, `VERSION`, `COMMIT_ID`, and `BUILD_EPOCH`. Its default `app` service runs `--help`; the `x11` and `wayland` profiles forward the same sockets described above.
+
+## Test workflow
+
+Use the root Makefile for the routine gate:
+
+```sh
+make test
+```
+
+It runs formatting, Clippy with warnings denied, all workspace tests, and the documentation build in one bounded toolchain container. Test and coverage output belongs under the project-scoped temporary directory, never in the checkout. GUI checks need a working X11 or Wayland desktop session; see the respective forwarding sections above.

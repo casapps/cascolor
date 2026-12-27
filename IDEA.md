@@ -8,6 +8,7 @@ project_name: cascolor
 project_org: casapps
 internal_name: cascolor
 internal_org: casapps
+coverage_minimum: 60
 
 ## Business logic
 
@@ -20,4 +21,4 @@ internal_org: casapps
 - The application is a local client only. It does not accept inbound network connections, transmit color history, or collect telemetry.
 - No user account or elevated privilege is required for normal use.
 - The `screenshots` crate may statically bundle its D-Bus C component for desktop capture because screen picking must work across X11, Wayland, macOS, and Windows, and available pure-Rust capture alternatives do not support the full required display matrix. Its Linux XCB binding loads libxcb dynamically for X11 capture.
-- The project vendors `screenshots` 0.8.10 and `display-info` 0.4.8 under `src/vendor/`. It patches `screenshots` Wayland D-Bus response types for Rust 1.101 and enables XCB's `dl` feature to avoid link-time libxcb. FreeBSD uses XCB for X11 and `libwayshot` for Wayland capture, without the Linux-only D-Bus C backend. Both upstream Apache-2.0 licenses remain with their sources.
+- The project vendors `screenshots` 0.8.10 and `display-info` 0.4.8 under `src/vendor/`. It patches `screenshots` Wayland D-Bus response types for Rust 1.101 and enables XCB's `dl` feature to avoid link-time libxcb. Linux and FreeBSD use `libwayshot` 0.10 for Wayland capture, with default features disabled to avoid unused GPU/DRM bindings; FreeBSD uses XCB for X11 and omits the Linux-only D-Bus C backend. Both upstream Apache-2.0 licenses remain with their sources.
