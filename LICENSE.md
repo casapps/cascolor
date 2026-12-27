@@ -1808,7 +1808,7 @@ limitations under the License.
 
 ## BSD 2-Clause &quot;Simplified&quot; License
 
-- libwayshot 0.2.0
+- libwayshot 0.10.0
 
 Copyright (c) &lt;year&gt; &lt;owner&gt; 
 
@@ -1869,7 +1869,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS &quot;AS IS&
 
 ## Boost Software License 1.0
 
-- error-code 3.4.0
+- error-code 3.4.1
 
 Boost Software License - Version 1.0 - August 17th, 2003
 
@@ -2588,7 +2588,7 @@ DEALINGS IN THE SOFTWARE.
 ## MIT License
 
 - either 1.19.0
-- itertools 0.13.0
+- itertools 0.14.0
 - itertools 0.15.0
 
 Copyright (c) 2015
@@ -2683,8 +2683,7 @@ DEALINGS IN THE SOFTWARE.
 - heck 0.5.0
 - unicode-properties 0.1.5
 - unicode-segmentation 1.14.0
-- unicode-width 0.1.14
-- unicode-width 0.2.0
+- unicode-width 0.2.3
 
 Copyright (c) 2015 The Rust Project Developers
 
@@ -2764,10 +2763,6 @@ SOFTWARE.
 ## MIT License
 
 - dlib 0.5.3
-- wayland-client 0.30.2
-- wayland-protocols 0.30.1
-- wayland-scanner 0.30.1
-- wayland-sys 0.30.1
 
 Copyright (c) 2015 Victor Berger
 
@@ -2879,7 +2874,6 @@ DEALINGS IN THE SOFTWARE.
 
 ## MIT License
 
-- hashbrown 0.15.5
 - hashbrown 0.17.2
 
 Copyright (c) 2016 Amanieu d&#x27;Antras
@@ -3063,7 +3057,6 @@ DEALINGS IN THE SOFTWARE.
 
 ## MIT License
 
-- memoffset 0.7.1
 - memoffset 0.9.1
 
 Copyright (c) 2017 Gilad Naaman
@@ -3328,36 +3321,6 @@ DEALINGS IN THE SOFTWARE.
 
 ## MIT License
 
-- pin-utils 0.1.1
-
-Copyright (c) 2018 The pin-utils authors
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the &quot;Software&quot;), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-
-## MIT License
-
 - ahash 0.8.17
 
 Copyright (c) 2018 Tom Kaitchuck
@@ -3522,7 +3485,7 @@ DEALINGS IN THE SOFTWARE.
 
 ## MIT License
 
-- unicode-truncate 1.1.0
+- unicode-truncate 2.0.1
 
 Copyright (c) 2019 Aetf &lt;aetf at unlimitedcodeworks dot xyz&gt;
 
@@ -3760,7 +3723,6 @@ DEALINGS IN THE SOFTWARE.
 
 ## MIT License
 
-- memmap2 0.7.1
 - memmap2 0.9.12
 
 Copyright (c) 2020 Yevhenii Reizner
@@ -4340,7 +4302,6 @@ DEALINGS IN THE SOFTWARE.
 
 ## MIT License
 
-- wayland-protocols 0.30.1
 - wayland-protocols 0.32.13
 
 Copyright © 2008-2013 Kristian Høgsberg
@@ -4415,7 +4376,7 @@ SOFTWARE.
 
 ## MIT License
 
-- lru 0.12.5
+- lru 0.18.5
 
 MIT License
 
@@ -4614,8 +4575,8 @@ SOFTWARE.
 
 ## MIT License
 
-- strum 0.26.3
-- strum_macros 0.26.4
+- strum 0.28.0
+- strum_macros 0.28.0
 
 MIT License
 
@@ -4707,7 +4668,7 @@ SOFTWARE.
 
 ## MIT License
 
-- compact_str 0.8.2
+- compact_str 0.9.1
 
 MIT License
 
@@ -4837,6 +4798,57 @@ SOFTWARE.
 
 ## MIT License
 
+- line-clipping 0.3.9
+
+MIT License
+
+Copyright (c) 2024 Josh McKinney
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the &quot;Software&quot;), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+## MIT License
+
+- convert_case 0.10.0
+
+MIT License
+
+Copyright (c) 2025 rutrum
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the &quot;Software&quot;), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+## MIT License
+
 - cascolor 0.1.0
 - accesskit 0.25.2
 - block2 0.5.1
@@ -4851,7 +4863,6 @@ SOFTWARE.
 - egui_glow 0.38.1
 - emath 0.38.1
 - epaint 0.38.1
-- fxhash 0.2.1
 - jni-macros 0.22.5
 - jni-sys-macros 0.4.1
 - jni 0.22.5
@@ -4873,8 +4884,6 @@ SOFTWARE.
 - objc2 0.6.5
 - profiling 1.0.18
 - r-efi 7.2.0
-- wayland-backend 0.1.2
-- wayland-protocols-wlr 0.1.0
 - winapi-i686-pc-windows-gnu 0.4.0
 - winapi-x86_64-pc-windows-gnu 0.4.0
 - windows-core 0.51.1
@@ -5153,7 +5162,7 @@ SOFTWARE.
 
 ## MIT License
 
-- crossterm 0.28.1
+- crossterm 0.29.0
 - crossterm_winapi 0.9.1
 
 MIT License
@@ -5213,10 +5222,8 @@ OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 - endi 1.1.1
 - fastrand 2.5.0
 - futures-lite 2.7.0
-- hermit-abi 0.3.9
 - hermit-abi 0.5.3
 - indoc 2.0.9
-- io-lifetimes 1.0.11
 - itoa 1.0.19
 - linux-raw-sys 0.12.1
 - linux-raw-sys 0.4.15
@@ -5225,7 +5232,6 @@ OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 - once_cell 1.21.4
 - ordered-stream 0.2.1
 - parking 2.2.1
-- paste 1.0.15
 - pin-project-internal 1.2.0
 - pin-project-lite 0.2.19
 - pin-project 1.2.0
@@ -5233,7 +5239,7 @@ OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 - portable-atomic-util 0.2.8
 - portable-atomic 1.15.0
 - proc-macro-crate 3.5.0
-- proc-macro2 1.0.109
+- proc-macro2 1.0.112
 - quote 1.0.47
 - rustix 0.38.44
 - rustix 1.1.7
@@ -5248,7 +5254,7 @@ OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 - simd_cesu8 1.2.1
 - smol_str 0.2.2
 - syn 2.0.119
-- syn 3.0.10
+- syn 3.0.11
 - thiserror-impl 1.0.69
 - thiserror-impl 2.0.24
 - thiserror 1.0.69
@@ -5522,7 +5528,6 @@ THE SOFTWARE.
 
 ## MIT License
 
-- nix 0.26.4
 - nix 0.29.0
 - nix 0.32.0
 
@@ -5656,6 +5661,60 @@ SOFTWARE.
 
 ## MIT License
 
+- kasuari 0.4.15
+
+The MIT License (MIT)
+
+Copyright (c) 2016 Dylan Ede
+Copyright (c) 2024 Josh McKinney
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the &quot;Software&quot;), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+## MIT License
+
+- derive_more-impl 2.1.1
+- derive_more 2.1.1
+
+The MIT License (MIT)
+
+Copyright (c) 2016 Jelte Fennema
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the &quot;Software&quot;), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+## MIT License
+
 - bit_field 0.10.4
 
 The MIT License (MIT)
@@ -5708,12 +5767,15 @@ SOFTWARE.
 
 ## MIT License
 
-- ratatui 0.29.0
+- ratatui-core 0.1.2
+- ratatui-crossterm 0.1.2
+- ratatui-widgets 0.3.2
+- ratatui 0.30.2
 
 The MIT License (MIT)
 
 Copyright (c) 2016-2022 Florian Dehau
-Copyright (c) 2023-2024 The Ratatui Developers
+Copyright (c) 2023-2025 The Ratatui Developers
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the &quot;Software&quot;), to deal
@@ -5975,33 +6037,6 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## MIT License
 
-- cassowary 0.3.0
-
-The MIT License (MIT)
-
-Copyright (c) 2016 Dylan Ede
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the &quot;Software&quot;), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-## MIT License
-
-- quick-xml 0.28.2
 - quick-xml 0.41.0
 
 The MIT License (MIT)
@@ -6574,7 +6609,6 @@ the following restrictions:
 
 ## zlib License
 
-- foldhash 0.1.5
 - foldhash 0.2.0
 
 Copyright (c) 2024 Orson Peters
