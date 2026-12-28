@@ -2,7 +2,7 @@
 
 The root Makefile runs Cargo only inside `casjaysdev/rust:latest`. It places Cargo registry and compiler caches, binaries, and release artifacts in the project-scoped temporary directory `${TMPDIR:-$HOME/.local/tmp}/casapps/cascolor/`. Build and test containers are named `cascolor-XXXXXXXX`, have resource and time limits, and remove themselves at exit.
 
-The production image is built locally with `make docker`. It uses the statically linked Linux binary and includes the runtime display libraries needed by the GUI's dynamically loaded X11 and Wayland backends. Compose files in this directory are for human use. The test compose file is provided for the project test scripts.
+The production image is built locally with `make docker`. Its Linux binary enables the separate GUI feature and includes the runtime display libraries needed by the GUI's dynamically loaded X11 and Wayland backends. Compose files in this directory are for human use. The test compose file is provided for the project test scripts.
 
 ## CLI container
 
@@ -51,7 +51,7 @@ The image starts the application as the container entrypoint. `APP_UID` and `APP
 
 ## Development image
 
-The development Compose file builds `docker/Dockerfile.dev` using `PROJECT_ORG`, `PROJECT_NAME`, `VERSION`, `COMMIT_ID`, and `BUILD_EPOCH`. Its default `app` service runs `--help`; the `x11` and `wayland` profiles forward the same sockets described above.
+The development Compose file builds `docker/Dockerfile.dev` with the GUI feature using `PROJECT_ORG`, `PROJECT_NAME`, `VERSION`, `COMMIT_ID`, and `BUILD_EPOCH`. Its default `app` service runs `--help`; the `x11` and `wayland` profiles forward the same sockets described above.
 
 ## Test workflow
 

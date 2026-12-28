@@ -19,17 +19,17 @@ cascolor is a cross-platform color picker and converter for designers and develo
 
 ## Installation
 
-Download the matching binary from [the latest GitHub release](https://github.com/casapps/cascolor/releases/latest):
+Download the matching binary from [the latest GitHub release](https://github.com/casapps/cascolor/releases/latest). The standard artifact includes the CLI and TUI; choose the `-gui-` artifact for the native desktop interface.
 
-| Platform | Artifact |
-|---|---|
-| Linux x86_64 | [cascolor-linux-amd64](https://github.com/casapps/cascolor/releases/latest/download/cascolor-linux-amd64) |
-| Linux ARM64 | [cascolor-linux-arm64](https://github.com/casapps/cascolor/releases/latest/download/cascolor-linux-arm64) |
-| Windows x86_64 | [cascolor-windows-amd64.exe](https://github.com/casapps/cascolor/releases/latest/download/cascolor-windows-amd64.exe) |
-| Windows ARM64 | [cascolor-windows-arm64.exe](https://github.com/casapps/cascolor/releases/latest/download/cascolor-windows-arm64.exe) |
-| macOS x86_64 | [cascolor-darwin-amd64](https://github.com/casapps/cascolor/releases/latest/download/cascolor-darwin-amd64) |
-| macOS ARM64 | [cascolor-darwin-arm64](https://github.com/casapps/cascolor/releases/latest/download/cascolor-darwin-arm64) |
-| FreeBSD x86_64 | [cascolor-freebsd-amd64](https://github.com/casapps/cascolor/releases/latest/download/cascolor-freebsd-amd64) |
+| Platform | CLI and TUI | GUI |
+|---|---|---|
+| Linux x86_64 | [cascolor-linux-amd64](https://github.com/casapps/cascolor/releases/latest/download/cascolor-linux-amd64) | [cascolor-gui-linux-amd64](https://github.com/casapps/cascolor/releases/latest/download/cascolor-gui-linux-amd64) |
+| Linux ARM64 | [cascolor-linux-arm64](https://github.com/casapps/cascolor/releases/latest/download/cascolor-linux-arm64) | [cascolor-gui-linux-arm64](https://github.com/casapps/cascolor/releases/latest/download/cascolor-gui-linux-arm64) |
+| Windows x86_64 | [cascolor-windows-amd64.exe](https://github.com/casapps/cascolor/releases/latest/download/cascolor-windows-amd64.exe) | [cascolor-gui-windows-amd64.exe](https://github.com/casapps/cascolor/releases/latest/download/cascolor-gui-windows-amd64.exe) |
+| Windows ARM64 | [cascolor-windows-arm64.exe](https://github.com/casapps/cascolor/releases/latest/download/cascolor-windows-arm64.exe) | [cascolor-gui-windows-arm64.exe](https://github.com/casapps/cascolor/releases/latest/download/cascolor-gui-windows-arm64.exe) |
+| macOS x86_64 | [cascolor-darwin-amd64](https://github.com/casapps/cascolor/releases/latest/download/cascolor-darwin-amd64) | [cascolor-gui-darwin-amd64](https://github.com/casapps/cascolor/releases/latest/download/cascolor-gui-darwin-amd64) |
+| macOS ARM64 | [cascolor-darwin-arm64](https://github.com/casapps/cascolor/releases/latest/download/cascolor-darwin-arm64) | [cascolor-gui-darwin-arm64](https://github.com/casapps/cascolor/releases/latest/download/cascolor-gui-darwin-arm64) |
+| FreeBSD x86_64 | [cascolor-freebsd-amd64](https://github.com/casapps/cascolor/releases/latest/download/cascolor-freebsd-amd64) | Not available |
 
 Verify downloads with the published `sha256.txt` or `sha512.txt` manifest.
 
@@ -92,7 +92,7 @@ The GUI's About window and the TUI's `L` key open the embedded open-source licen
 
 ### GUI, TUI, and CLI modes
 
-On a local interactive desktop, cascolor prefers the GUI when a display session is available. It uses a capable interactive terminal when GUI mode is unavailable, and the CLI for automation, redirected output, and plain or machine-readable requests. SSH and Mosh sessions do not auto-open a GUI. Use `--ui` to choose a mode explicitly.
+On a local interactive desktop, the GUI-enabled artifact prefers the GUI when a display session is available. The standard CLI/TUI artifact uses a capable interactive terminal and reports `gui_unavailable` when GUI mode is forced. Both artifacts use the CLI for automation, redirected output, and plain or machine-readable requests. SSH and Mosh sessions do not auto-open a GUI. Use `--ui` to choose a mode explicitly.
 
 The GUI supports X11 and Wayland on Linux and FreeBSD. Wayland is preferred when both display variables are present; X11 remains available as a fallback. The `docker/` documentation describes scoped X11 authorization and Wayland socket forwarding for development runs.
 
@@ -141,7 +141,6 @@ Docker is required for Rust toolchains and project binaries. Do not run Cargo or
 ```sh
 make build
 make docker
-make license
 ```
 
 See [docker/README.md](docker/README.md) for the container setup and X11/Wayland forwarding. The production image is a local convenience image; publication is handled by CI.

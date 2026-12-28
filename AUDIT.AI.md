@@ -1,25 +1,18 @@
 # Project Audit
 
-Started: 2026-12-27
+Started: 2026-12-28
 
-## Pass 1: Security
-- [ ] `LICENSE.md`: distribution license and generated dependency attribution are incomplete; generated license content is pending.
-- [ ] CI/CD: GitLab and Jenkins do not yet run the required image vulnerability scan.
+## Open findings
 
-## Pass 2: Code Quality
-- [ ] Provider workflows: `.gitea/workflows/{beta,daily,release}.yml` still use `make` in CI and do not implement the current explicit-command, release-integrity, and permissions rules.
+- [ ] Release: macOS GUI builds fail because the maintained Rust toolchain image is missing CoreGraphics stub symbols. The project must not add those stubs locally; update the toolchain image, then rerun the complete release matrix.
+- [ ] Docker/runtime: the Linux GUI release is dynamically linked to glibc, while AI.md's Docker rule specifies a minimal Alpine runtime. The current Debian runtime passes local image checks but does not match that rule; resolve the AI.md conflict and rebuild accordingly.
+- [ ] GUI forwarding: the host-forwarded X11 attempt fails to connect. Xvfb and headless Weston GUI smokes pass in the final image; the host has no Wayland socket, so host Wayland forwarding remains unverified.
+- [ ] Completion: no provider CI run exists because the changes have not been committed and pushed. Review the complete diff, pass required gates, push from `main`, and resolve any CI failures.
 
-## Pass 3: Logic
-- [ ] CI/CD: full platform build and release workflows are pending until the primary session completes code and local quality gates.
+## Verified checks
 
-## Pass 4: Documentation
-- [ ] README release and CI badges reference `.github/workflows/ci.yml`, which is not yet present.
-- [ ] README, Docker docs, and container entrypoint require a final sync after the primary source and build changes land.
-
-## Pass 5: Spec Compliance
-- [ ] GitHub, Gitea, Forgejo, GitLab, and Jenkins each need the full `ci`, `release`, and Docker publishing gates required by AI.md PART 10.
-- [ ] GitHub `ci.yml`, `release.yml`, and `docker.yml` are pending the required post-code validation gate.
-- [ ] `docker/Dockerfile` runtime privilege-drop contract depends on the primary source implementation of `APP_UID` and `APP_GID` handling.
-
-## Pass 6: Code Flow Trace
-- [ ] Verify final workflow inputs, output artifacts, and release metadata against the completed Makefile and source implementation.
+- [x] `make test DOCKER_TIMEOUT=7200` passed through the project test/lint gate.
+- [x] `make build DOCKER_TIMEOUT=3600` passed.
+- [x] Final `make docker DOCKER_TIMEOUT=7200` passed; the image version and dynamic library inspection passed.
+- [x] Final-image Xvfb and headless Weston GUI smoke runs remained active until their expected 30-second timeout.
+- [x] Provider workflow syntax/actionlint, Dockerfile lint, shell lint, and `git diff --check` passed at the last recorded run.
