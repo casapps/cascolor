@@ -96,6 +96,10 @@ On a local interactive desktop, the GUI-enabled artifact prefers the GUI when a 
 
 The GUI supports X11 and Wayland on Linux and FreeBSD. Wayland is preferred when both display variables are present; X11 remains available as a fallback. The `docker/` documentation describes scoped X11 authorization and Wayland socket forwarding for development runs.
 
+### Languages and formatting
+
+cascolor ships English, Spanish, French, German, Italian, and Arabic catalogs. It selects the first supported language from `LC_ALL`, `LC_MESSAGES`, and `LANG`, then falls back to English. Dates use the system time zone. Machine-readable timestamps and color values keep stable machine formats.
+
 ## Configuration
 
 Preferences and recent colors are stored in `config.toml` under the platform's per-user configuration directory, in the `casapps/cascolor` subdirectory. A fresh install works without a configuration file.

@@ -16,6 +16,7 @@ coverage_minimum: 60
 - Convert colors among common web, display, and print formats, including HEX, RGB, HSL, HSV, CMYK, Lab, LCh, Luv, XYZ, Oklab, Oklch, and named CSS colors.
 - Let users pick colors from the screen, preview colors, copy values, and revisit recent selections.
 - Support keyboard navigation and dark, light, and automatic themes.
+- Translate the GUI, TUI, CLI, help, and accessibility text into English, Spanish, French, German, Italian, and Arabic, choosing the user's supported system locale and otherwise using English. Display dates and times using the locale and local time zone.
 - Store color history and user preferences locally in the user's configuration area. Color input is untrusted and must be validated before conversion or storage.
 - Support Linux, Windows, macOS, and FreeBSD. On Linux and BSD, graphical operation supports both X11 and Wayland.
 - The application is a local client only. It does not accept inbound network connections, transmit color history, or collect telemetry.
