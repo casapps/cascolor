@@ -117,15 +117,66 @@ class LicenseDriftTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             (root / "LICENSE.md").write_bytes(
-                b"License text\n<!-- GENERATED: third-party crate attributions -->\r\nbody  \r\n"
+                b"License text\n<!-- GENERATED: third-party crate attributions -->\r\n"
+                b"\r\n# Third-Party Crate Attributions\r\n\r\n"
+                b"## MIT License\r\n\r\n- crate 1.0\r\n\r\nMIT text  \r\n"
             )
-            result = type("Result", (), {"stdout": b"<!-- GENERATED: third-party crate attributions -->\nbody\n"})()
+            result = type(
+                "Result",
+                (),
+                {
+                    "stdout": (
+                        b"<!-- GENERATED: third-party crate attributions -->\n\n"
+                        b"# Third-Party Crate Attributions\n\n"
+                        b"## MIT License\n\n- crate 1.0\n\nMIT text\n"
+                    )
+                },
+            )()
             with patch.object(license_drift.subprocess, "run", return_value=result) as run:
                 self.assertEqual(license_drift.check(root), 0)
             self.assertEqual(
                 run.call_args.args[0],
                 ["cargo", "about", "generate", "--all-features", "about.hbs"],
             )
+
+    def test_check_accepts_reordered_and_regrouped_license_sections(self):
+        marker = "<!-- GENERATED: third-party crate attributions -->"
+        header = f"{marker}\n\n# Third-Party Crate Attributions\n"
+        committed = (
+            header
+            + "\n## Apache License 2.0\n\n- alpha 1.0\n\nApache text\n"
+            + "\n## Apache License 2.0\n\n- beta 2.0\n\nApache text\n"
+            + "\n## MIT License\n\n- gamma 3.0\n\nMIT text\n"
+        )
+        generated = (
+            header
+            + "\n## MIT License\n\n- gamma 3.0\n\nMIT text\n"
+            + "\n## Apache License 2.0\n\n- beta 2.0\n- alpha 1.0\n\nApache text\n"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            (root / "LICENSE.md").write_text(committed, encoding="utf-8")
+            result = type("Result", (), {"stdout": generated.encode("utf-8")})()
+            with patch.object(license_drift.subprocess, "run", return_value=result):
+                self.assertEqual(license_drift.check(root), 0)
+
+    def test_check_rejects_changed_license_text(self):
+        marker = "<!-- GENERATED: third-party crate attributions -->"
+        content = (
+            f"{marker}\n\n# Third-Party Crate Attributions\n\n"
+            "## MIT License\n\n- crate 1.0\n\nMIT text\n"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            (root / "LICENSE.md").write_text(content, encoding="utf-8")
+            changed = content.replace("MIT text", "changed license text").encode("utf-8")
+            result = type(
+                "Result",
+                (),
+                {"stdout": changed},
+            )()
+            with patch.object(license_drift.subprocess, "run", return_value=result):
+                self.assertEqual(license_drift.check(root), 1)
 
 
 if __name__ == "__main__":
