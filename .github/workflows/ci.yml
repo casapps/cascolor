@@ -43,10 +43,12 @@ jobs:
           set -euo pipefail
           run_root="${RUNNER_TEMP:-/tmp}/${GITHUB_REPOSITORY##*/}-runs"
           mkdir -p "$run_root"
+          CARGO_TARGET_DIR="$run_root/cargo-target"
+          mkdir -p "$CARGO_TARGET_DIR"
           COVDIR="$(mktemp -d "$run_root/coverage-XXXXXX")"
           trap 'rm -r -- "$COVDIR"' EXIT
           chown 1000:1000 "$COVDIR"
-          export TMPDIR="$COVDIR" APP_UID=1000 APP_GID=1000 PYTHONDONTWRITEBYTECODE=1
+          export CARGO_TARGET_DIR TMPDIR="$COVDIR" APP_UID=1000 APP_GID=1000 PYTHONDONTWRITEBYTECODE=1
           PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p '*_tests.py'
           cargo test --workspace --no-default-features --no-fail-fast
           cargo test --workspace --all-features --no-fail-fast

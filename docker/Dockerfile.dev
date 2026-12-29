@@ -1,5 +1,5 @@
 # hadolint ignore=DL3007
-FROM casjaysdev/rust:latest AS builder
+FROM --platform=$BUILDPLATFORM casjaysdev/rust:latest AS builder
 
 ARG PROJECT_ORG
 ARG PROJECT_NAME
@@ -28,7 +28,7 @@ ARG PROJECT_NAME
 # hadolint ignore=DL3008
 RUN apt-get update \
   && apt-get install -y --no-install-recommends tini libgl1 libgl1-mesa-dri libwayland-client0 libx11-6 libx11-xcb1 libxcursor1 libxi6 libxkbcommon0 libxkbcommon-x11-0 \
-  && rm -r /var/lib/apt/lists \
+  && rm -r -- /var/lib/apt/lists/* \
   && mkdir -p "/home/${PROJECT_NAME}/.config" "/home/${PROJECT_NAME}/.local/share" \
   && chown -R 1000:1000 "/home/${PROJECT_NAME}" \
   && chmod 0700 "/home/${PROJECT_NAME}" "/home/${PROJECT_NAME}/.config" "/home/${PROJECT_NAME}/.local" "/home/${PROJECT_NAME}/.local/share"
