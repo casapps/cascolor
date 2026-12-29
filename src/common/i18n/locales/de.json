@@ -1,0 +1,174 @@
+{
+  "meta": {
+    "language": "de",
+    "name": "German",
+    "native_name": "Deutsch",
+    "direction": "ltr",
+    "version": "1.0.0"
+  },
+  "format": {
+    "date": "[day]. [month repr:long] [year]",
+    "time": "[hour]:[minute]:[second] [offset_hour sign:mandatory]:[offset_minute]",
+    "datetime": "[day]. [month repr:long] [year] um [hour]:[minute]:[second] [offset_hour sign:mandatory]:[offset_minute]",
+    "months": [
+      "Januar",
+      "Februar",
+      "März",
+      "April",
+      "Mai",
+      "Juni",
+      "Juli",
+      "August",
+      "September",
+      "Oktober",
+      "November",
+      "Dezember"
+    ]
+  },
+  "plurals": {
+    "format": {
+      "second": {
+        "one": "{count} Sekunde",
+        "other": "{count} Sekunden"
+      },
+      "minute": {
+        "one": "{count} Minute",
+        "other": "{count} Minuten"
+      },
+      "hour": {
+        "one": "{count} Stunde",
+        "other": "{count} Stunden"
+      },
+      "day": {
+        "one": "{count} Tag",
+        "other": "{count} Tage"
+      },
+      "byte": {
+        "one": "{count} Byte",
+        "other": "{count} Bytes"
+      },
+      "kilobyte": {
+        "one": "{count} Kilobyte",
+        "other": "{count} Kilobytes"
+      },
+      "megabyte": {
+        "one": "{count} Megabyte",
+        "other": "{count} Megabytes"
+      },
+      "gigabyte": {
+        "one": "{count} Gigabyte",
+        "other": "{count} Gigabytes"
+      },
+      "terabyte": {
+        "one": "{count} Terabyte",
+        "other": "{count} Terabytes"
+      }
+    },
+    "items": {
+      "one": "{count} Element",
+      "other": "{count} Elemente"
+    }
+  },
+  "common": {
+    "website": "Website",
+    "apply": "Anwenden",
+    "cancel": "Abbrechen",
+    "about": "Über",
+    "licenses": "Open-Source-Lizenzen",
+    "dark": "Dunkel",
+    "light": "Hell",
+    "auto": "Automatisch",
+    "recent": "Zuletzt verwendete Farben",
+    "save_recent": "Zu zuletzt verwendeten Farben hinzufügen",
+    "no_recent": "Noch keine zuletzt verwendeten Farben. Speichere eine Farbe, um sie hier zu behalten.",
+    "choose_color": "Farbe auswählen",
+    "hue": "Farbton",
+    "color_value": "Farbwert",
+    "formats": "Farbformate · Wert zum Kopieren auswählen",
+    "pick_screen": "Vom Bildschirm auswählen",
+    "capturing": "Bildschirm wird aufgenommen…",
+    "screen_prompt": "Wähle ein Pixel im aufgenommenen Bildschirmbild aus.",
+    "copied": "{value} in die Zwischenablage kopiert.",
+    "copy_failed": "Farbe konnte nicht kopiert werden: {error}",
+    "saved": "{value} zu den zuletzt verwendeten Farben hinzugefügt.",
+    "save_failed": "Farbverlauf konnte nicht gespeichert werden: {error}",
+    "theme_saved": "Themenpräferenz gespeichert.",
+    "theme_save_failed": "Themenpräferenz konnte nicht gespeichert werden: {error}",
+    "theme": "Thema: {value}",
+    "use_color": "{value} verwenden",
+    "version": "Version {value}",
+    "commit": "Commit {value}",
+    "built": "Erstellt {value}",
+    "about_title": "Über cascolor",
+    "licenses_title": "Open-Source-Lizenzen",
+    "screen_title": "Bildschirmfarbe auswählen",
+    "input_hint": "HEX-, RGB-, HSL- oder CSS-Farbe",
+    "invalid_color": "Gib einen unterstützten Farbwert ein, etwa #3A86FF, rgb(58, 134, 255) oder red.",
+    "color_applied": "Farbwert angewendet.",
+    "screen_selected": "Bildschirmfarbe ausgewählt: {value}",
+    "capture_failed": "Bildschirmaufnahme fehlgeschlagen: {error}",
+    "capture_start_failed": "Bildschirmaufnahme konnte nicht gestartet werden: {error}",
+    "capture_unavailable": "Bildschirmaufnahme ist nicht verfügbar: {error}"
+  },
+  "tui": {
+    "title": "cascolor | Tab: Bereich wechseln | h/j/k/l: navigieren | c: kopieren | s: speichern | i: Eingabe | t: Thema | L: Lizenzen | q: beenden",
+    "formats_title": "Farbformate (c: kopieren | 1-5: Schnellkopie)",
+    "current_color": "Aktuelle Farbe",
+    "licenses_help": "Oben/Unten oder BildAuf/BildAb zum Scrollen · L oder Esc zum Schließen",
+    "enter_color": "Farbe eingeben",
+    "input": "Eingabe:",
+    "examples": "Beispiele:",
+    "input_help": "Farbe eingeben (HEX, RGB, HSL, HSV, CMYK oder CSS) | Eingabe: anwenden | Esc: abbrechen",
+    "input_cancelled": "Eingabe abgebrochen",
+    "color_set": "Farbe gesetzt auf: {value}",
+    "invalid_color": "Ungültiges Farbformat: {value}",
+    "copy_failed": "Kopieren fehlgeschlagen: {error}",
+    "copied": "{format} in Zwischenablage kopiert: {value}",
+    "history_saved": "{value} zu den zuletzt verwendeten Farben hinzugefügt",
+    "history_failed": "Farbverlauf konnte nicht gespeichert werden: {error}",
+    "theme_saved": "Thema gespeichert: {value}",
+    "theme_failed": "Thema konnte nicht gespeichert werden: {error}",
+    "panel": "Bereich gewechselt: {value}",
+    "palette": "Palette: Spalte={column} Zeile={row}",
+    "gradient": "Verlauf: Sättigung={saturation} Helligkeit={lightness}",
+    "panels": {
+      "palette": "Palette",
+      "gradient": "Verlauf",
+      "formats": "Farbformate"
+    },
+    "palette_title": "Farbpalette",
+    "gradient_title": "Farbverlauf auswählen"
+  },
+  "cli": {
+    "about": "Farben auswählen, prüfen und umwandeln",
+    "color": "FARBE",
+    "shell_help": "Shell-Vervollständigungen oder den Shell-Initialisierungsbefehl ausgeben",
+    "print_help": "Hilfe anzeigen",
+    "version_help": "Versionsinformationen anzeigen",
+    "invalid_arguments": "Ungültige Argumente. Mit --help die Verwendung anzeigen.",
+    "no_command": "cascolor — verwende `cascolor convert <color>` oder starte mit --ui gui/--ui tui",
+    "invalid_color": "ungültige Farbe: {error}",
+    "gui_unavailable": "Die grafische Oberfläche ist in diesem Build nicht verfügbar.",
+    "interrupted": "durch Signal unterbrochen",
+    "warning_log": "Warnung: Protokolldateien konnten nicht initialisiert werden: {error}",
+    "invalid_theme": "ungültiger Wert für CASCOLOR_THEME: {value}",
+    "invalid_ui": "ungültiger Wert für CASCOLOR_UI: {value}",
+    "exit_codes": "Exitcodes: 0 Erfolg; 1 Laufzeitfehler; 2 ungültige Argumente; 65 ungültige Eingabe; 66 Eingabe/Ressource fehlt; 69 Funktion nicht verfügbar; 74 E/A-Fehler; 75 vorübergehender Fehler; 77 Berechtigung verweigert; 78 ungültige Konfiguration.",
+    "licenses_command": "--licenses kann nicht mit einem Unterbefehl verwendet werden"
+  },
+  "errors": {
+    "capture_no_screen": "kein Bildschirm für die Aufnahme verfügbar",
+    "capture_failed": "Bildschirm konnte nicht aufgenommen werden: {error}",
+    "terminal_io": "E/A-Fehler: {error}",
+    "terminal": "Terminalfehler: {error}",
+    "application": "Anwendungsfehler: {error}",
+    "config_io": "Konfiguration konnte nicht gelesen werden: {error}",
+    "config_parse": "Konfiguration konnte nicht analysiert werden: {error}",
+    "config_serialize": "Konfiguration konnte nicht serialisiert werden: {error}",
+    "config_path": "Der Konfigurationspfad ist ungültig.",
+    "config_value": "Ungültiger Konfigurationswert: {value}",
+    "tui_io": "E/A-Fehler: {error}",
+    "tui_terminal": "Terminalfehler: {error}",
+    "tui_application": "Anwendungsfehler: {error}"
+  }
+}

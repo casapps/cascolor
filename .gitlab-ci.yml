@@ -1,0 +1,390 @@
+stages:
+  - build
+  - test
+  - security
+  - release
+
+variables:
+  BUILD_IMAGE: casjaysdev/rust:latest
+  GIT_DEPTH: '0'
+  COVERAGE_MINIMUM: '60'
+
+lint:
+  stage: build
+  image: casjaysdev/rust:latest
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH || $CI_COMMIT_TAG || $CI_PIPELINE_SOURCE == "merge_request_event"'
+  script:
+    - cargo fmt --all --check
+    - cargo clippy --workspace --all-targets --no-default-features -- -D warnings
+    - cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+test:
+  stage: test
+  image: casjaysdev/rust:latest
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH || $CI_COMMIT_TAG || $CI_PIPELINE_SOURCE == "merge_request_event"'
+  script:
+    - |
+      set -eu
+      run_root="/tmp/${CI_PROJECT_PATH_SLUG}/runs"
+      mkdir -p "$run_root"
+      COVDIR="$(mktemp -d "$run_root/coverage-XXXXXX")"
+      trap 'rm -r -- "$COVDIR"' EXIT
+      chown 1000:1000 "$COVDIR"
+      export TMPDIR="$COVDIR" APP_UID=1000 APP_GID=1000 PYTHONDONTWRITEBYTECODE=1
+      export CARGO_TARGET_DIR="$run_root/cargo-target"
+      PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p '*_tests.py'
+          cargo test --workspace --no-default-features --no-fail-fast
+      cargo test --workspace --all-features --no-fail-fast
+      cargo doc --workspace --no-deps
+      cargo audit
+      cargo deny check licenses advisories bans sources
+      cargo tarpaulin --engine Llvm --workspace --all-features \
+        --exclude-files 'src/gui/**' 'src/vendor/**' \
+        --out Xml --output-dir "$COVDIR" --fail-under "$COVERAGE_MINIMUM"
+      python3 scripts/check-license-drift.py
+
+secret-scan:
+  stage: security
+  image:
+    name: trufflesecurity/trufflehog:3.99.0@sha256:39ee0643ae620664287bcc95f133f3fc8484590d6ca4e7105d96b90dac4b9f6f
+    entrypoint: ['']
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+    - if: '$CI_COMMIT_BRANCH || $CI_COMMIT_TAG'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  script:
+    - |
+      set -eu
+      if [ "$CI_PIPELINE_SOURCE" = schedule ]; then
+        trufflehog git file://. --results=verified --exclude-paths=.github/trufflehog-exclude.txt --fail
+      elif [ -n "${CI_MERGE_REQUEST_DIFF_BASE_SHA:-}" ]; then
+        trufflehog git file://. --since-commit "$CI_MERGE_REQUEST_DIFF_BASE_SHA" --branch "$CI_COMMIT_SHA" --results=verified,unknown --exclude-paths=.github/trufflehog-exclude.txt --fail
+      elif [ -n "${CI_COMMIT_BEFORE_SHA:-}" ] && [ "$CI_COMMIT_BEFORE_SHA" != 0000000000000000000000000000000000000000 ]; then
+        trufflehog git file://. --since-commit "$CI_COMMIT_BEFORE_SHA" --branch "$CI_COMMIT_SHA" --results=verified,unknown --exclude-paths=.github/trufflehog-exclude.txt --fail
+      else
+        trufflehog git file://. --results=verified --exclude-paths=.github/trufflehog-exclude.txt --fail
+      fi
+
+workflow-policy:
+  stage: security
+  image: casjaysdev/rust:latest
+  rules:
+    - if: '$CI_COMMIT_BRANCH || $CI_COMMIT_TAG || $CI_PIPELINE_SOURCE == "merge_request_event"'
+  script:
+    - python3 scripts/check-workflow-policy.py
+    - |
+      set -eu
+      if grep -R -nE '^[[:space:]]*pull_request_target:' .github/workflows .gitea/workflows .forgejo/workflows 2>/dev/null; then
+        echo 'ERROR: pull_request_target is forbidden for untrusted code.' >&2
+        exit 1
+      fi
+      matches="$(grep -R -nE '^[[:space:]]*uses:' .github/ .gitea/ .forgejo/ 2>/dev/null | grep -vE '@[0-9a-f]{40}([[:space:]]|$)' || true)"
+      if [ -n "$matches" ]; then
+        echo 'ERROR: workflow actions must use full 40-character SHAs.' >&2
+        echo "$matches"
+        exit 1
+      fi
+
+vuln-scan:
+  stage: security
+  image: casjaysdev/rust:latest
+  rules:
+    - if: '$CI_COMMIT_BRANCH || $CI_COMMIT_TAG || $CI_PIPELINE_SOURCE == "merge_request_event"'
+  script:
+    - cargo audit
+    - cargo deny check licenses advisories bans sources
+
+image-scan:
+  stage: security
+  image: docker:27.5.1-cli@sha256:851f91d241214e7c6db86513b270d58776379aacc5eb9c4a87e5b47115e3065c
+  services:
+    - name: docker:27.5.1-dind@sha256:aa3df78ecf320f5fafdce71c659f1629e96e9de0968305fe1de670e0ca9176ce
+      alias: docker
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ''
+  rules:
+    - if: '$CI_COMMIT_BRANCH || $CI_COMMIT_TAG || $CI_PIPELINE_SOURCE == "merge_request_event"'
+  script:
+    - |
+      set -eu
+      docker buildx create --use
+      BUILD_EPOCH="$(date -u +%s)"
+      BUILD_DATE="$(date -u -d "@$BUILD_EPOCH" +%Y-%m-%dT%H:%M:%SZ)"
+      COMMIT_ID="$(printf '%s' "$CI_COMMIT_SHA" | cut -c1-7)"
+      docker buildx build --load --provenance=false --file docker/Dockerfile \
+        --build-arg PROJECT_ORG="$CI_PROJECT_NAMESPACE" \
+        --build-arg PROJECT_NAME="$CI_PROJECT_NAME" --build-arg VERSION=devel \
+        --build-arg COMMIT_ID="$COMMIT_ID" --build-arg BUILD_EPOCH="$BUILD_EPOCH" \
+        --build-arg BUILD_DATE="$BUILD_DATE" --tag "scan-target:$COMMIT_ID" .
+      docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+        aquasec/trivy:0.70.0@sha256:be1190afcb28352bfddc4ddeb71470835d16462af68d310f9f4bca710961a41e image --exit-code 1 --severity CRITICAL,HIGH "scan-target:$COMMIT_ID"
+
+release-build:
+  stage: release
+  image: casjaysdev/rust:latest
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^[vV]?[0-9]+\.[0-9]+\.[0-9]+$/'
+  script:
+    - |
+      set -eu
+      TAG="$CI_COMMIT_TAG"
+      VERSION="${TAG#[vV]}"
+      COMMIT_ID="$(printf '%s' "$CI_COMMIT_SHA" | cut -c1-7)"
+      BUILD_EPOCH="$(date -u +%s)"
+      export VERSION COMMIT_ID BUILD_EPOCH
+      run_root="/tmp/${CI_PROJECT_PATH_SLUG}/runs"
+      export CARGO_TARGET_DIR="$run_root/release-target"
+      release_dir="$CI_PROJECT_DIR/release-assets"
+      mkdir -p "$release_dir"
+      for target in \
+        x86_64-unknown-linux-musl aarch64-unknown-linux-musl \
+        x86_64-pc-windows-gnu aarch64-pc-windows-gnullvm \
+        x86_64-apple-darwin aarch64-apple-darwin x86_64-unknown-freebsd; do
+        if [ "$target" = x86_64-unknown-linux-musl ]; then
+          cargo --config .cargo/release-paths.toml build --release --target "$target"
+        else
+          cargo --config .cargo/release-paths.toml zigbuild --release --target "$target"
+        fi
+        case "$target" in
+          x86_64-unknown-linux-musl) output="$CI_PROJECT_NAME-linux-amd64" ;;
+          aarch64-unknown-linux-musl) output="$CI_PROJECT_NAME-linux-arm64" ;;
+          x86_64-pc-windows-gnu) output="$CI_PROJECT_NAME-windows-amd64.exe" ;;
+          aarch64-pc-windows-gnullvm) output="$CI_PROJECT_NAME-windows-arm64.exe" ;;
+          x86_64-apple-darwin) output="$CI_PROJECT_NAME-darwin-amd64" ;;
+          aarch64-apple-darwin) output="$CI_PROJECT_NAME-darwin-arm64" ;;
+          x86_64-unknown-freebsd) output="$CI_PROJECT_NAME-freebsd-amd64" ;;
+        esac
+        binary="$CARGO_TARGET_DIR/$target/release/$CI_PROJECT_NAME"
+        case "$target" in *windows*) binary="$binary.exe" ;; esac
+        case "$target" in
+          *-unknown-linux-musl)
+            if readelf -d "$binary" | grep -q NEEDED || readelf -l "$binary" | grep -q INTERP; then
+              echo "Unexpected dynamic dependency in $target binary." >&2
+              exit 1
+            fi
+            ;;
+          *-apple-darwin)
+            dependencies="$(llvm23-otool -L "$binary" | sed -n '2,$s/ (compatibility.*//p')"
+            while IFS= read -r dependency; do
+              case "$dependency" in /System/Library/*|/usr/lib/*) ;; *) echo "Unexpected macOS dependency: $dependency" >&2; exit 1 ;; esac
+            done <<EOF
+      $dependencies
+      EOF
+            ;;
+          *freebsd*)
+            dependencies="$(readelf -d "$binary" | sed -n 's/.*Shared library: \[\([^]]*\)\].*/\1/p')"
+            while IFS= read -r dependency; do
+              case "$dependency" in
+                libc.so.*|libthr.so.*|libm.so.*|libutil.so.*|libgcc_s.so.*) ;;
+                *) echo "Unexpected FreeBSD dependency: $dependency" >&2; exit 1 ;;
+              esac
+            done <<EOF
+      $dependencies
+      EOF
+            ;;
+          *windows*)
+            imports="$(llvm23-objdump -p "$binary" | awk '/DLL Name:/ {print tolower($3)}')"
+            while IFS= read -r dependency; do
+              case "$dependency" in kernel32.dll|advapi32.dll|bcrypt.dll|bcryptprimitives.dll|ntdll.dll|user32.dll|gdi32.dll|shell32.dll|ole32.dll|oleaut32.dll|combase.dll|rpcrt4.dll|ws2_32.dll|ucrtbase.dll|msvcrt.dll|winmm.dll|version.dll|shcore.dll|dwmapi.dll|imm32.dll|opengl32.dll|uxtheme.dll|api-ms-win-*.dll|ext-ms-win-*.dll) ;; *) echo "Unexpected Windows dependency: $dependency" >&2; exit 1 ;; esac
+            done <<EOF
+      $imports
+      EOF
+            ;;
+        esac
+        cp "$binary" "$release_dir/$output"
+      done
+      for target in \
+        x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu \
+        x86_64-pc-windows-gnu aarch64-pc-windows-gnullvm \
+        x86_64-apple-darwin aarch64-apple-darwin; do
+        case "$target" in
+          x86_64-pc-windows-gnu) cargo build --release --features gui --target "$target" ;;
+          *) cargo zigbuild --release --features gui --target "$target" ;;
+        esac
+        case "$target" in
+          x86_64-unknown-linux-gnu) output="$CI_PROJECT_NAME-gui-linux-amd64" ;;
+          aarch64-unknown-linux-gnu) output="$CI_PROJECT_NAME-gui-linux-arm64" ;;
+          x86_64-pc-windows-gnu) output="$CI_PROJECT_NAME-gui-windows-amd64.exe" ;;
+          aarch64-pc-windows-gnullvm) output="$CI_PROJECT_NAME-gui-windows-arm64.exe" ;;
+          x86_64-apple-darwin) output="$CI_PROJECT_NAME-gui-darwin-amd64" ;;
+          aarch64-apple-darwin) output="$CI_PROJECT_NAME-gui-darwin-arm64" ;;
+        esac
+        binary="$CARGO_TARGET_DIR/$target/release/$CI_PROJECT_NAME"
+        case "$target" in *windows*) binary="$binary.exe" ;; esac
+        case "$target" in
+          *-unknown-linux-gnu)
+            dependencies="$(readelf -d "$binary" | sed -n 's/.*Shared library: \[\([^]]*\)\].*/\1/p')"
+            for dependency in $dependencies; do
+              case "$dependency" in libc.so.6|libm.so.6|libdl.so.2|libpthread.so.0|librt.so.1|libgcc_s.so.1|ld-linux-x86-64.so.2|ld-linux-aarch64.so.1) ;; *) echo "Unexpected Linux GUI dependency: $dependency" >&2; exit 1 ;; esac
+            done
+            ;;
+          *-apple-darwin)
+            dependencies="$(llvm23-otool -L "$binary" | sed -n '2,$s/ (compatibility.*//p')"
+            for dependency in $dependencies; do
+              case "$dependency" in /System/Library/*|/usr/lib/*) ;; *) echo "Unexpected macOS GUI dependency: $dependency" >&2; exit 1 ;; esac
+            done
+            ;;
+          *windows*)
+            imports="$(llvm23-objdump -p "$binary" | awk '/DLL Name:/ {print tolower($3)}')"
+            for dependency in $imports; do
+              case "$dependency" in kernel32.dll|advapi32.dll|bcrypt.dll|bcryptprimitives.dll|ntdll.dll|user32.dll|gdi32.dll|shell32.dll|ole32.dll|oleaut32.dll|combase.dll|rpcrt4.dll|ws2_32.dll|ucrtbase.dll|msvcrt.dll|winmm.dll|version.dll|shcore.dll|dwmapi.dll|imm32.dll|opengl32.dll|uxtheme.dll|api-ms-win-*.dll|ext-ms-win-*.dll) ;; *) echo "Unexpected Windows GUI dependency: $dependency" >&2; exit 1 ;; esac
+            done
+            ;;
+        esac
+        cp "$binary" "$release_dir/$output"
+      done
+      cargo cyclonedx --format json --override-filename "$CI_PROJECT_NAME-bom"
+      cp "$CI_PROJECT_NAME-bom.json" "$release_dir/$CI_PROJECT_NAME-bom.json"
+      previous_tag="$(git describe --tags --abbrev=0 "$CI_COMMIT_SHA^" 2>/dev/null || true)"
+      if [ -n "$previous_tag" ]; then
+        git log --no-merges --format='- %s (%h)' "$previous_tag..$CI_COMMIT_SHA" > "$release_dir/RELEASE_NOTES.md"
+      else
+        git log --no-merges --format='- %s (%h)' "$CI_COMMIT_SHA" > "$release_dir/RELEASE_NOTES.md"
+      fi
+      if grep -nE '\$\{|\{\{|\{(project_name|project_org|version)\}' "$release_dir/RELEASE_NOTES.md"; then
+        echo 'Release notes contain an unexpanded variable or project placeholder.' >&2
+        exit 1
+      fi
+      find "$release_dir" -maxdepth 1 -type f -print | sed 's|.*/||' | sort > "$run_root/release-assets.list"
+      (cd "$release_dir" && xargs sha256sum < "$run_root/release-assets.list" > sha256.txt)
+      (cd "$release_dir" && xargs sha512sum < "$run_root/release-assets.list" > sha512.txt)
+  artifacts:
+    paths:
+      - release-assets/
+    expire_in: 7 days
+
+release:
+  stage: release
+  image: registry.gitlab.com/gitlab-org/release-cli:v0.21.0@sha256:d588d48319b516a8c91ea5d56c2a84f6df04d34927c331f93240ae5cc7f2ac7e
+  needs:
+    - job: release-build
+      artifacts: true
+  artifacts:
+    paths:
+      - release-assets/
+    expire_in: never
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^[vV]?[0-9]+\.[0-9]+\.[0-9]+$/'
+  release:
+    tag_name: $CI_COMMIT_TAG
+    name: Release $CI_COMMIT_TAG
+    description: release-assets/RELEASE_NOTES.md
+    assets:
+      links:
+        - name: Linux amd64
+          url: $CI_PROJECT_URL/-/jobs/$CI_JOB_ID/artifacts/file/release-assets/$CI_PROJECT_NAME-linux-amd64
+        - name: Linux arm64
+          url: $CI_PROJECT_URL/-/jobs/$CI_JOB_ID/artifacts/file/release-assets/$CI_PROJECT_NAME-linux-arm64
+        - name: Windows amd64
+          url: $CI_PROJECT_URL/-/jobs/$CI_JOB_ID/artifacts/file/release-assets/$CI_PROJECT_NAME-windows-amd64.exe
+        - name: Windows arm64
+          url: $CI_PROJECT_URL/-/jobs/$CI_JOB_ID/artifacts/file/release-assets/$CI_PROJECT_NAME-windows-arm64.exe
+        - name: macOS amd64
+          url: $CI_PROJECT_URL/-/jobs/$CI_JOB_ID/artifacts/file/release-assets/$CI_PROJECT_NAME-darwin-amd64
+        - name: macOS arm64
+          url: $CI_PROJECT_URL/-/jobs/$CI_JOB_ID/artifacts/file/release-assets/$CI_PROJECT_NAME-darwin-arm64
+        - name: FreeBSD amd64
+          url: $CI_PROJECT_URL/-/jobs/$CI_JOB_ID/artifacts/file/release-assets/$CI_PROJECT_NAME-freebsd-amd64
+        - name: GUI Linux amd64
+          url: $CI_PROJECT_URL/-/jobs/$CI_JOB_ID/artifacts/file/release-assets/$CI_PROJECT_NAME-gui-linux-amd64
+        - name: GUI Linux arm64
+          url: $CI_PROJECT_URL/-/jobs/$CI_JOB_ID/artifacts/file/release-assets/$CI_PROJECT_NAME-gui-linux-arm64
+        - name: GUI Windows amd64
+          url: $CI_PROJECT_URL/-/jobs/$CI_JOB_ID/artifacts/file/release-assets/$CI_PROJECT_NAME-gui-windows-amd64.exe
+        - name: GUI Windows arm64
+          url: $CI_PROJECT_URL/-/jobs/$CI_JOB_ID/artifacts/file/release-assets/$CI_PROJECT_NAME-gui-windows-arm64.exe
+        - name: GUI macOS amd64
+          url: $CI_PROJECT_URL/-/jobs/$CI_JOB_ID/artifacts/file/release-assets/$CI_PROJECT_NAME-gui-darwin-amd64
+        - name: GUI macOS arm64
+          url: $CI_PROJECT_URL/-/jobs/$CI_JOB_ID/artifacts/file/release-assets/$CI_PROJECT_NAME-gui-darwin-arm64
+        - name: SBOM
+          url: $CI_PROJECT_URL/-/jobs/$CI_JOB_ID/artifacts/file/release-assets/$CI_PROJECT_NAME-bom.json
+        - name: SHA-256 checksums
+          url: $CI_PROJECT_URL/-/jobs/$CI_JOB_ID/artifacts/file/release-assets/sha256.txt
+        - name: SHA-512 checksums
+          url: $CI_PROJECT_URL/-/jobs/$CI_JOB_ID/artifacts/file/release-assets/sha512.txt
+
+docker-publish:
+  stage: release
+  image: docker:27.5.1-cli@sha256:851f91d241214e7c6db86513b270d58776379aacc5eb9c4a87e5b47115e3065c
+  services:
+    - name: docker:27.5.1-dind@sha256:aa3df78ecf320f5fafdce71c659f1629e96e9de0968305fe1de670e0ca9176ce
+      alias: docker
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ''
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - '**/*'
+        - '!**/*.md'
+        - '!docs/**'
+    - if: '$CI_COMMIT_TAG'
+  script:
+    - |
+      set -eu
+      docker buildx create --use
+      BUILD_EPOCH="$(date -u +%s)"
+      BUILD_DATE="$(date -u -d "@$BUILD_EPOCH" +%Y-%m-%dT%H:%M:%SZ)"
+      COMMIT_ID="$(printf '%s' "$CI_COMMIT_SHA" | cut -c1-7)"
+      IMAGE="$CI_REGISTRY_IMAGE"
+      VERSION="$COMMIT_ID"
+      TAGS="$IMAGE:$COMMIT_ID"
+      if [ -n "${CI_COMMIT_TAG:-}" ]; then
+        VERSION="${CI_COMMIT_TAG#[vV]}"
+        case "$CI_COMMIT_TAG" in
+          *-beta) TAGS="$TAGS,$IMAGE:beta" ;;
+          *) MONTH_TAG="$(date -u -d "@$BUILD_EPOCH" +%y%m)"; TAGS="$TAGS,$IMAGE:$VERSION,$IMAGE:latest,$IMAGE:$MONTH_TAG" ;;
+        esac
+      fi
+      printf '%s' "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" --username "$CI_REGISTRY_USER" --password-stdin
+      for tag in $(printf '%s' "$TAGS" | tr ',' ' '); do
+        docker buildx build --platform linux/amd64,linux/arm64 --push --provenance=false \
+          --file docker/Dockerfile --tag "$tag" \
+          --annotation "manifest:org.opencontainers.image.title=$CI_PROJECT_NAME" \
+          --annotation 'manifest:org.opencontainers.image.description=Cross-platform color picker and converter' \
+          --annotation "manifest:org.opencontainers.image.source=$CI_PROJECT_URL" \
+          --annotation "manifest:org.opencontainers.image.vendor=$CI_PROJECT_NAMESPACE" \
+          --annotation "manifest:org.opencontainers.image.version=$VERSION" \
+          --annotation "manifest:org.opencontainers.image.revision=$COMMIT_ID" \
+          --annotation "manifest:org.opencontainers.image.created=$BUILD_DATE" \
+          --annotation 'manifest:org.opencontainers.image.licenses=MIT' \
+          --build-arg PROJECT_ORG="$CI_PROJECT_NAMESPACE" --build-arg PROJECT_NAME="$CI_PROJECT_NAME" \
+          --build-arg VERSION="$VERSION" --build-arg COMMIT_ID="$COMMIT_ID" \
+          --build-arg BUILD_EPOCH="$BUILD_EPOCH" --build-arg BUILD_DATE="$BUILD_DATE" .
+      done
+      if [ "${CI_COMMIT_BRANCH:-}" = main ] && [ -f docker/Dockerfile.dev ]; then
+        docker buildx build --platform linux/amd64,linux/arm64 --push --provenance=false \
+          --file docker/Dockerfile.dev --tag "$IMAGE:devel" \
+          --build-arg PROJECT_ORG="$CI_PROJECT_NAMESPACE" --build-arg PROJECT_NAME="$CI_PROJECT_NAME" \
+          --build-arg VERSION=devel --build-arg COMMIT_ID="$COMMIT_ID" \
+          --build-arg BUILD_EPOCH="$BUILD_EPOCH" --build-arg BUILD_DATE="$BUILD_DATE" .
+      fi
+      if [ -n "${DOCKER_USERNAME:-}" ]; then
+        DOCKER_REGISTRY="${DOCKER_REGISTRY:-docker.io}"
+        DOCKER_ORG="${DOCKER_ORG:-$DOCKER_USERNAME}"
+        DOCKER_IMAGE="$DOCKER_REGISTRY/$DOCKER_ORG/$CI_PROJECT_NAME"
+        printf '%s' "$DOCKER_TOKEN" | docker login "$DOCKER_REGISTRY" --username "$DOCKER_USERNAME" --password-stdin
+        for registry_tag in $(printf '%s' "$TAGS" | tr ',' ' '); do
+          suffix="${registry_tag#"$IMAGE"}"
+          docker buildx build --platform linux/amd64,linux/arm64 --push --provenance=false \
+            --file docker/Dockerfile --tag "$DOCKER_IMAGE$suffix" \
+            --build-arg PROJECT_ORG="$DOCKER_ORG" --build-arg PROJECT_NAME="$CI_PROJECT_NAME" \
+            --build-arg VERSION="$VERSION" --build-arg COMMIT_ID="$COMMIT_ID" \
+            --build-arg BUILD_EPOCH="$BUILD_EPOCH" --build-arg BUILD_DATE="$BUILD_DATE" .
+        done
+        if [ "${CI_COMMIT_BRANCH:-}" = main ] && [ -f docker/Dockerfile.dev ]; then
+          docker buildx build --platform linux/amd64,linux/arm64 --push --provenance=false \
+            --file docker/Dockerfile.dev --tag "$DOCKER_IMAGE:devel" \
+            --build-arg PROJECT_ORG="$DOCKER_ORG" --build-arg PROJECT_NAME="$CI_PROJECT_NAME" \
+            --build-arg VERSION=devel --build-arg COMMIT_ID="$COMMIT_ID" \
+            --build-arg BUILD_EPOCH="$BUILD_EPOCH" --build-arg BUILD_DATE="$BUILD_DATE" .
+        fi
+      fi

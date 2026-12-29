@@ -4,7 +4,13 @@ fn main() {
     println!("cargo:rerun-if-changed=site.txt");
 
     if Path::new("site.txt").exists() {
-        let site = fs::read_to_string("site.txt").expect("read site.txt");
+        let site = match fs::read_to_string("site.txt") {
+            Ok(site) => site,
+            Err(error) => {
+                eprintln!("error: could not read site.txt: {error}");
+                std::process::exit(1);
+            }
+        };
         println!(
             "cargo:rustc-env=APP_OFFICIAL_SITE={}",
             site.lines().next().unwrap_or("").trim()

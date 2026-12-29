@@ -8,7 +8,9 @@ x-development: &development
       VERSION: ${VERSION:-devel}
       COMMIT_ID: ${COMMIT_ID:-N/A}
       BUILD_EPOCH: ${BUILD_EPOCH:?set BUILD_EPOCH}
-  user: ${UID:-1000}:${GID:-1000}
+  environment:
+    APP_UID: ${APP_UID:-1000}
+    APP_GID: ${APP_GID:-1000}
 
 services:
   app:
@@ -20,6 +22,8 @@ services:
     profiles: ["x11"]
     command: ["--ui", "gui"]
     environment:
+      APP_UID: ${APP_UID:-1000}
+      APP_GID: ${APP_GID:-1000}
       DISPLAY: ${DISPLAY:?DISPLAY must be set}
       XAUTHORITY: /tmp/cascolor.xauth
     volumes:
@@ -31,6 +35,8 @@ services:
     profiles: ["wayland"]
     command: ["--ui", "gui"]
     environment:
+      APP_UID: ${APP_UID:-1000}
+      APP_GID: ${APP_GID:-1000}
       WAYLAND_DISPLAY: ${WAYLAND_DISPLAY:?WAYLAND_DISPLAY must be set}
       XDG_RUNTIME_DIR: /tmp/xdg
     volumes:

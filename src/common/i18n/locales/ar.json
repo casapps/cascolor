@@ -1,0 +1,214 @@
+{
+  "meta": {
+    "language": "ar",
+    "name": "Arabic",
+    "native_name": "العربية",
+    "direction": "rtl",
+    "version": "1.0.0"
+  },
+  "format": {
+    "date": "[day] [month repr:long] [year]",
+    "time": "[hour]:[minute]:[second] [offset_hour sign:mandatory]:[offset_minute]",
+    "datetime": "[day] [month repr:long] [year]، [hour]:[minute]:[second] [offset_hour sign:mandatory]:[offset_minute]",
+    "months": [
+      "يناير",
+      "فبراير",
+      "مارس",
+      "أبريل",
+      "مايو",
+      "يونيو",
+      "يوليو",
+      "أغسطس",
+      "سبتمبر",
+      "أكتوبر",
+      "نوفمبر",
+      "ديسمبر"
+    ]
+  },
+  "plurals": {
+    "format": {
+      "second": {
+        "zero": "{count} ثانية",
+        "one": "ثانية واحدة",
+        "two": "ثانيتان",
+        "few": "{count} ثوانٍ",
+        "many": "{count} ثانية",
+        "other": "{count} ثانية"
+      },
+      "minute": {
+        "zero": "{count} دقيقة",
+        "one": "دقيقة واحدة",
+        "two": "دقيقتان",
+        "few": "{count} دقائق",
+        "many": "{count} دقيقة",
+        "other": "{count} دقيقة"
+      },
+      "hour": {
+        "zero": "{count} ساعة",
+        "one": "ساعة واحدة",
+        "two": "ساعتان",
+        "few": "{count} ساعات",
+        "many": "{count} ساعة",
+        "other": "{count} ساعة"
+      },
+      "day": {
+        "zero": "{count} يوم",
+        "one": "يوم واحد",
+        "two": "يومان",
+        "few": "{count} أيام",
+        "many": "{count} يومًا",
+        "other": "{count} يوم"
+      },
+      "byte": {
+        "zero": "{count} بايت",
+        "one": "بايت واحد",
+        "two": "بايتان",
+        "few": "{count} بايتات",
+        "many": "{count} بايتًا",
+        "other": "{count} بايت"
+      },
+      "kilobyte": {
+        "zero": "{count} كيلوبايت",
+        "one": "كيلوبايت واحد",
+        "two": "كيلوبايتان",
+        "few": "{count} كيلوبايتات",
+        "many": "{count} كيلوبايتًا",
+        "other": "{count} كيلوبايت"
+      },
+      "megabyte": {
+        "zero": "{count} ميغابايت",
+        "one": "ميغابايت واحد",
+        "two": "ميغابايتان",
+        "few": "{count} ميغابايتات",
+        "many": "{count} ميغابايتًا",
+        "other": "{count} ميغابايت"
+      },
+      "gigabyte": {
+        "zero": "{count} غيغابايت",
+        "one": "غيغابايت واحد",
+        "two": "غيغابايتان",
+        "few": "{count} غيغابايتات",
+        "many": "{count} غيغابايتًا",
+        "other": "{count} غيغابايت"
+      },
+      "terabyte": {
+        "zero": "{count} تيرابايت",
+        "one": "تيرابايت واحد",
+        "two": "تيرابايتان",
+        "few": "{count} تيرابايتات",
+        "many": "{count} تيرابايتًا",
+        "other": "{count} تيرابايت"
+      }
+    },
+    "items": {
+      "zero": "لا عناصر",
+      "one": "عنصر واحد",
+      "two": "عنصران",
+      "few": "{count} عناصر",
+      "many": "{count} عنصرًا",
+      "other": "{count} عنصر"
+    }
+  },
+  "common": {
+    "website": "الموقع الإلكتروني",
+    "apply": "تطبيق",
+    "cancel": "إلغاء",
+    "about": "حول",
+    "licenses": "تراخيص المصادر المفتوحة",
+    "dark": "داكن",
+    "light": "فاتح",
+    "auto": "تلقائي",
+    "recent": "الألوان الأخيرة",
+    "save_recent": "حفظ ضمن الألوان الأخيرة",
+    "no_recent": "لا توجد ألوان حديثة. احفظ لونًا للاحتفاظ به هنا.",
+    "choose_color": "اختر لونًا",
+    "hue": "درجة اللون",
+    "color_value": "قيمة اللون",
+    "formats": "تنسيقات الألوان · اختر قيمة لنسخها",
+    "pick_screen": "اختيار من الشاشة",
+    "capturing": "جارٍ التقاط الشاشة…",
+    "screen_prompt": "حدد بكسلًا في صورة الشاشة الملتقطة.",
+    "copied": "تم نسخ {value} إلى الحافظة.",
+    "copy_failed": "تعذر نسخ اللون: {error}",
+    "saved": "تم حفظ {value} ضمن الألوان الأخيرة.",
+    "save_failed": "تعذر حفظ سجل الألوان: {error}",
+    "theme_saved": "تم حفظ تفضيل المظهر.",
+    "theme_save_failed": "تعذر حفظ تفضيل المظهر: {error}",
+    "theme": "المظهر: {value}",
+    "use_color": "استخدم {value}",
+    "version": "الإصدار {value}",
+    "commit": "الإيداع {value}",
+    "built": "تاريخ البناء {value}",
+    "about_title": "حول cascolor",
+    "licenses_title": "تراخيص المصادر المفتوحة",
+    "screen_title": "اختيار لون من الشاشة",
+    "input_hint": "لون HEX أو RGB أو HSL أو CSS",
+    "invalid_color": "أدخل قيمة لون مدعومة، مثل #3A86FF أو rgb(58, 134, 255) أو red.",
+    "color_applied": "تم تطبيق قيمة اللون.",
+    "screen_selected": "تم اختيار لون الشاشة: {value}",
+    "capture_failed": "فشل التقاط الشاشة: {error}",
+    "capture_start_failed": "تعذر بدء التقاط الشاشة: {error}",
+    "capture_unavailable": "التقاط الشاشة غير متاح: {error}"
+  },
+  "tui": {
+    "title": "cascolor | Tab: تبديل اللوحة | h/j/k/l: تنقل | c: نسخ | s: حفظ | i: إدخال | t: مظهر | L: تراخيص | q: خروج",
+    "formats_title": "تنسيقات الألوان (c: نسخ | 1-5: نسخ سريع)",
+    "current_color": "اللون الحالي",
+    "licenses_help": "أعلى/أسفل أو PgUp/PgDown للتمرير · L أو Esc للإغلاق",
+    "enter_color": "أدخل لونًا",
+    "input": "الإدخال:",
+    "examples": "أمثلة:",
+    "input_help": "أدخل لونًا (HEX أو RGB أو HSL أو HSV أو CMYK أو CSS) | Enter: تطبيق | Esc: إلغاء",
+    "input_cancelled": "تم إلغاء الإدخال",
+    "color_set": "تم تعيين اللون إلى: {value}",
+    "invalid_color": "تنسيق لون غير صالح: {value}",
+    "copy_failed": "فشل النسخ: {error}",
+    "copied": "تم نسخ {format} إلى الحافظة: {value}",
+    "history_saved": "تم حفظ {value} ضمن الألوان الأخيرة",
+    "history_failed": "تعذر حفظ سجل الألوان: {error}",
+    "theme_saved": "تم حفظ المظهر: {value}",
+    "theme_failed": "تعذر حفظ المظهر: {error}",
+    "panel": "تم التبديل إلى لوحة: {value}",
+    "palette": "لوحة الألوان: العمود={column} الصف={row}",
+    "gradient": "التدرج: التشبع={saturation} الإضاءة={lightness}",
+    "panels": {
+      "palette": "لوحة الألوان",
+      "gradient": "التدرج",
+      "formats": "تنسيقات الألوان"
+    },
+    "palette_title": "لوحة الألوان",
+    "gradient_title": "اختيار التدرج"
+  },
+  "cli": {
+    "about": "اختر الألوان وافحصها وحولها",
+    "color": "لون",
+    "shell_help": "اعرض إكمالات الصدفة أو أمر تهيئة الصدفة",
+    "print_help": "عرض المساعدة",
+    "version_help": "عرض معلومات الإصدار",
+    "invalid_arguments": "وسائط غير صالحة. شغّل --help لعرض طريقة الاستخدام.",
+    "no_command": "cascolor — استخدم `cascolor convert <color>` أو شغّل مع --ui gui/--ui tui",
+    "invalid_color": "لون غير صالح: {error}",
+    "gui_unavailable": "الواجهة الرسومية غير متاحة في هذا الإصدار.",
+    "interrupted": "تمت المقاطعة بإشارة",
+    "warning_log": "تحذير: تعذر تهيئة ملفات السجل: {error}",
+    "invalid_theme": "قيمة CASCOLOR_THEME غير صالحة: {value}",
+    "invalid_ui": "قيمة CASCOLOR_UI غير صالحة: {value}",
+    "exit_codes": "رموز الخروج: ٠ نجاح؛ ١ خطأ تشغيل؛ ٢ وسيطات غير صالحة؛ ٦٥ إدخال غير صالح؛ ٦٦ إدخال أو مورد مفقود؛ ٦٩ قدرة غير متاحة؛ ٧٤ خطأ إدخال وإخراج؛ ٧٥ إخفاق مؤقت؛ ٧٧ الإذن مرفوض؛ ٧٨ إعداد غير صالح.",
+    "licenses_command": "لا يمكن استخدام --licenses مع أمر فرعي"
+  },
+  "errors": {
+    "capture_no_screen": "لا توجد شاشة متاحة للالتقاط",
+    "capture_failed": "تعذر التقاط الشاشة: {error}",
+    "terminal_io": "خطأ إدخال/إخراج: {error}",
+    "terminal": "خطأ في الطرفية: {error}",
+    "application": "خطأ في التطبيق: {error}",
+    "config_io": "تعذر الوصول إلى الإعدادات: {error}",
+    "config_parse": "تعذر تحليل الإعدادات: {error}",
+    "config_serialize": "تعذر تسلسل الإعدادات: {error}",
+    "config_path": "مسار الإعدادات غير صالح.",
+    "config_value": "قيمة إعداد غير صالحة: {value}",
+    "tui_io": "خطأ إدخال وإخراج: {error}",
+    "tui_terminal": "خطأ في الطرفية: {error}",
+    "tui_application": "خطأ في التطبيق: {error}"
+  }
+}

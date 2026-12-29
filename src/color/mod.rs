@@ -33,6 +33,23 @@ impl ColorFormat {
         Self::Oklch,
         Self::CssName,
     ];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Hex => "hex",
+            Self::Rgb => "rgb",
+            Self::Hsl => "hsl",
+            Self::Hsv => "hsv",
+            Self::Cmyk => "cmyk",
+            Self::Lab => "lab",
+            Self::Lch => "lch",
+            Self::Luv => "luv",
+            Self::Xyz => "xyz",
+            Self::Oklab => "oklab",
+            Self::Oklch => "oklch",
+            Self::CssName => "css_name",
+        }
+    }
 }
 
 impl fmt::Display for ColorFormat {
@@ -226,7 +243,12 @@ impl CasColor {
 
     pub fn parse(value: &str) -> Result<Self, String> {
         let value = value.trim();
-        if value.starts_with('#') || value.len() == 3 || value.len() == 6 {
+        let is_hex = value
+            .strip_prefix('#')
+            .unwrap_or(value)
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit());
+        if value.starts_with('#') || (is_hex && (value.len() == 3 || value.len() == 6)) {
             return Self::from_hex(value);
         }
         let Some((name, body)) = value.split_once('(') else {
@@ -238,26 +260,37 @@ impl CasColor {
         let values: Vec<&str> = body.split(',').map(str::trim).collect();
         match name.trim().to_ascii_lowercase().as_str() {
             "rgb" if values.len() == 3 => {
-                let parsed: Result<Vec<u8>, _> = values.iter().map(|value| value.parse()).collect();
-                let rgb =
-                    parsed.map_err(|_| "RGB channels must be integers from 0 to 255".to_owned())?;
+                let rgb = values
+                    .iter()
+                    .map(|value| parse_rgb_component(value))
+                    .collect::<Result<Vec<_>, _>>()?;
                 Ok(Self::from_rgb(rgb[0], rgb[1], rgb[2]))
+            }
+            "cmyk" if values.len() == 4 => {
+                let values = values
+                    .iter()
+                    .map(|value| parse_percentage(value, "CMYK channel"))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let [cyan, magenta, yellow, black] = values.as_slice() else {
+                    return Err("CMYK requires four percentage channels".to_owned());
+                };
+                let channel = |ink: f32| ((1.0 - ink) * (1.0 - *black) * 255.0).round() as u8;
+                Ok(Self::from_rgb(
+                    channel(*cyan),
+                    channel(*magenta),
+                    channel(*yellow),
+                ))
             }
             "hsl" | "hsv" if values.len() == 3 => {
                 let first = values[0]
                     .trim_end_matches("deg")
                     .parse::<f32>()
                     .map_err(|_| "Hue must be numeric".to_owned())?;
-                let second = values[1]
-                    .trim_end_matches('%')
-                    .parse::<f32>()
-                    .map_err(|_| "Saturation must be numeric".to_owned())?
-                    / 100.0;
-                let third = values[2]
-                    .trim_end_matches('%')
-                    .parse::<f32>()
-                    .map_err(|_| "Lightness or value must be numeric".to_owned())?
-                    / 100.0;
+                if !first.is_finite() {
+                    return Err("Hue must be finite".to_owned());
+                }
+                let second = parse_percentage(values[1], "Saturation")?;
+                let third = parse_percentage(values[2], "Lightness or value")?;
                 if name.trim().eq_ignore_ascii_case("hsl") {
                     Ok(Self::from_hsl(first, second, third))
                 } else {
@@ -424,6 +457,27 @@ impl CasColor {
     }
 }
 
+fn parse_percentage(value: &str, label: &str) -> Result<f32, String> {
+    let number = value
+        .trim_end_matches('%')
+        .parse::<f32>()
+        .map_err(|_| format!("{label} must be numeric"))?;
+    if !number.is_finite() || !(0.0..=100.0).contains(&number) {
+        return Err(format!("{label} must be between 0 and 100 percent"));
+    }
+    Ok(number / 100.0)
+}
+
+fn parse_rgb_component(value: &str) -> Result<u8, String> {
+    if value.trim().ends_with('%') {
+        return parse_percentage(value, "RGB channel")
+            .map(|channel| (channel * 255.0).round() as u8);
+    }
+    value
+        .parse::<u8>()
+        .map_err(|_| "RGB channels must be integers from 0 to 255 or percentages".to_owned())
+}
+
 impl Default for CasColor {
     fn default() -> Self {
         Self::from_rgb(0, 0, 0)
@@ -467,5 +521,36 @@ impl fmt::Display for ColorFormats {
         writeln!(f, "Oklab {}", self.oklab)?;
         writeln!(f, "CSS   {}", self.css_name)?;
         write!(f, "Oklch {}", self.oklch)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CasColor;
+
+    #[test]
+    fn short_css_names_are_not_misread_as_hex() {
+        assert_eq!(
+            CasColor::parse("red").map(|color| color.to_hex()),
+            Ok("#FF0000".to_owned())
+        );
+        assert_eq!(
+            CasColor::parse("tan").map(|color| color.to_hex()),
+            Ok("#D2B48C".to_owned())
+        );
+    }
+
+    #[test]
+    fn cmyk_input_is_converted_and_out_of_range_values_are_rejected() {
+        assert_eq!(
+            CasColor::parse("cmyk(0%, 100%, 100%, 0%)").map(|color| color.to_hex()),
+            Ok("#FF0000".to_owned())
+        );
+        assert!(CasColor::parse("cmyk(0%, 100%, 100%, 101%)").is_err());
+        assert!(CasColor::parse("hsl(NaN, 50%, 50%)").is_err());
+        assert_eq!(
+            CasColor::parse("rgb(100%, 0%, 0%)").unwrap().to_hex(),
+            "#FF0000"
+        );
     }
 }

@@ -1,0 +1,174 @@
+{
+  "meta": {
+    "language": "en",
+    "name": "English",
+    "native_name": "English",
+    "direction": "ltr",
+    "version": "1.0.0"
+  },
+  "format": {
+    "date": "[month repr:long] [day padding:zero], [year]",
+    "time": "[hour]:[minute]:[second] [offset_hour sign:mandatory]:[offset_minute]",
+    "datetime": "[month repr:long] [day padding:zero], [year] at [hour]:[minute]:[second] [offset_hour sign:mandatory]:[offset_minute]",
+    "months": [
+      "January",
+      "February",
+      "March",
+      "April",
+      "May",
+      "June",
+      "July",
+      "August",
+      "September",
+      "October",
+      "November",
+      "December"
+    ]
+  },
+  "plurals": {
+    "format": {
+      "second": {
+        "one": "{count} second",
+        "other": "{count} seconds"
+      },
+      "minute": {
+        "one": "{count} minute",
+        "other": "{count} minutes"
+      },
+      "hour": {
+        "one": "{count} hour",
+        "other": "{count} hours"
+      },
+      "day": {
+        "one": "{count} day",
+        "other": "{count} days"
+      },
+      "byte": {
+        "one": "{count} byte",
+        "other": "{count} bytes"
+      },
+      "kilobyte": {
+        "one": "{count} kilobyte",
+        "other": "{count} kilobytes"
+      },
+      "megabyte": {
+        "one": "{count} megabyte",
+        "other": "{count} megabytes"
+      },
+      "gigabyte": {
+        "one": "{count} gigabyte",
+        "other": "{count} gigabytes"
+      },
+      "terabyte": {
+        "one": "{count} terabyte",
+        "other": "{count} terabytes"
+      }
+    },
+    "items": {
+      "one": "{count} item",
+      "other": "{count} items"
+    }
+  },
+  "common": {
+    "website": "Website",
+    "apply": "Apply",
+    "cancel": "Cancel",
+    "about": "About",
+    "licenses": "Open Source Licenses",
+    "dark": "Dark",
+    "light": "Light",
+    "auto": "Auto",
+    "recent": "Recent colors",
+    "save_recent": "Save to recent colors",
+    "no_recent": "No recent colors yet. Save a color to keep it here.",
+    "choose_color": "Choose a color",
+    "hue": "Hue",
+    "color_value": "Color value",
+    "formats": "Color formats · select a value to copy",
+    "pick_screen": "Pick from screen",
+    "capturing": "Capturing screen…",
+    "screen_prompt": "Select a pixel in the captured screen image.",
+    "copied": "Copied {value} to clipboard.",
+    "copy_failed": "Could not copy color: {error}",
+    "saved": "Saved {value} to recent colors.",
+    "save_failed": "Could not save color history: {error}",
+    "theme_saved": "Theme preference saved.",
+    "theme_save_failed": "Could not save theme preference: {error}",
+    "theme": "Theme: {value}",
+    "use_color": "Use {value}",
+    "version": "Version {value}",
+    "commit": "Commit {value}",
+    "built": "Built {value}",
+    "about_title": "About cascolor",
+    "licenses_title": "Open Source Licenses",
+    "screen_title": "Pick a screen color",
+    "input_hint": "HEX, RGB, HSL, or CSS color",
+    "invalid_color": "Enter a supported color value, such as #3A86FF, rgb(58, 134, 255), or red.",
+    "color_applied": "Color value applied.",
+    "screen_selected": "Screen color selected: {value}",
+    "capture_failed": "Screen capture failed: {error}",
+    "capture_start_failed": "Could not start screen capture: {error}",
+    "capture_unavailable": "Screen capture is unavailable: {error}"
+  },
+  "tui": {
+    "title": "cascolor | Tab: switch panel | h/j/k/l: navigate | c: copy | s: save | i: input | t: theme | L: licenses | q: quit",
+    "formats_title": "Color Formats (c: copy | 1-5: quick copy)",
+    "current_color": "Current Color",
+    "licenses_help": "Up/Down or PgUp/PgDown to scroll · L or Esc to close",
+    "enter_color": "Enter Color",
+    "input": "Input:",
+    "examples": "Examples:",
+    "input_help": "Enter color (HEX, RGB, HSL, HSV, CMYK, or CSS) | Enter: apply | Esc: cancel",
+    "input_cancelled": "Input cancelled",
+    "color_set": "Color set to: {value}",
+    "invalid_color": "Invalid color format: {value}",
+    "copy_failed": "Copy failed: {error}",
+    "copied": "Copied {format} to clipboard: {value}",
+    "history_saved": "Saved {value} to recent colors",
+    "history_failed": "Could not save color history: {error}",
+    "theme_saved": "Theme saved: {value}",
+    "theme_failed": "Could not save theme: {error}",
+    "panel": "Switched to: {value} panel",
+    "palette": "Palette: col={column} row={row}",
+    "gradient": "Gradient: sat={saturation} light={lightness}",
+    "panels": {
+      "palette": "Palette",
+      "gradient": "Gradient",
+      "formats": "Color formats"
+    },
+    "palette_title": "Color Palette",
+    "gradient_title": "Gradient Picker"
+  },
+  "cli": {
+    "about": "Pick, inspect, and convert colors",
+    "color": "COLOR",
+    "shell_help": "Print shell completions or shell init command",
+    "print_help": "Print help information",
+    "version_help": "Show version information",
+    "invalid_arguments": "Invalid arguments. Run --help for usage details.",
+    "no_command": "cascolor — use `cascolor convert <color>` or run with --ui gui/--ui tui",
+    "invalid_color": "invalid color: {error}",
+    "gui_unavailable": "The GUI is unavailable in this build.",
+    "interrupted": "interrupted by signal",
+    "warning_log": "warning: unable to initialize log files: {error}",
+    "invalid_theme": "invalid CASCOLOR_THEME value: {value}",
+    "invalid_ui": "invalid CASCOLOR_UI value: {value}",
+    "exit_codes": "Exit codes: 0 success; 1 runtime error; 2 invalid arguments; 65 invalid input; 66 missing input/resource; 69 unavailable capability; 74 I/O error; 75 temporary failure; 77 permission denied; 78 invalid configuration.",
+    "licenses_command": "--licenses cannot be used with a subcommand"
+  },
+  "errors": {
+    "capture_no_screen": "no screen is available for capture",
+    "capture_failed": "could not capture the screen: {error}",
+    "terminal_io": "IO error: {error}",
+    "terminal": "Terminal error: {error}",
+    "application": "Application error: {error}",
+    "config_io": "Could not access configuration: {error}",
+    "config_parse": "Could not parse configuration: {error}",
+    "config_serialize": "Could not serialize configuration: {error}",
+    "config_path": "Configuration path is invalid.",
+    "config_value": "Invalid configuration value: {value}",
+    "tui_io": "I/O error: {error}",
+    "tui_terminal": "Terminal error: {error}",
+    "tui_application": "Application error: {error}"
+  }
+}

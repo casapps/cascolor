@@ -1,0 +1,184 @@
+{
+  "meta": {
+    "language": "es",
+    "name": "Spanish",
+    "native_name": "Español",
+    "direction": "ltr",
+    "version": "1.0.0"
+  },
+  "format": {
+    "date": "[day] de [month repr:long] de [year]",
+    "time": "[hour]:[minute]:[second] [offset_hour sign:mandatory]:[offset_minute]",
+    "datetime": "[day] de [month repr:long] de [year] a las [hour]:[minute]:[second] [offset_hour sign:mandatory]:[offset_minute]",
+    "months": [
+      "enero",
+      "febrero",
+      "marzo",
+      "abril",
+      "mayo",
+      "junio",
+      "julio",
+      "agosto",
+      "septiembre",
+      "octubre",
+      "noviembre",
+      "diciembre"
+    ]
+  },
+  "plurals": {
+    "format": {
+      "second": {
+        "one": "{count} segundo",
+        "many": "{count} segundos",
+        "other": "{count} segundos"
+      },
+      "minute": {
+        "one": "{count} minuto",
+        "many": "{count} minutos",
+        "other": "{count} minutos"
+      },
+      "hour": {
+        "one": "{count} hora",
+        "many": "{count} horas",
+        "other": "{count} horas"
+      },
+      "day": {
+        "one": "{count} día",
+        "many": "{count} días",
+        "other": "{count} días"
+      },
+      "byte": {
+        "one": "{count} byte",
+        "many": "{count} bytes",
+        "other": "{count} bytes"
+      },
+      "kilobyte": {
+        "one": "{count} kilobyte",
+        "many": "{count} kilobytes",
+        "other": "{count} kilobytes"
+      },
+      "megabyte": {
+        "one": "{count} megabyte",
+        "many": "{count} megabytes",
+        "other": "{count} megabytes"
+      },
+      "gigabyte": {
+        "one": "{count} gigabyte",
+        "many": "{count} gigabytes",
+        "other": "{count} gigabytes"
+      },
+      "terabyte": {
+        "one": "{count} terabyte",
+        "many": "{count} terabytes",
+        "other": "{count} terabytes"
+      }
+    },
+    "items": {
+      "one": "{count} elemento",
+      "many": "{count} elementos",
+      "other": "{count} elementos"
+    }
+  },
+  "common": {
+    "website": "Sitio web",
+    "apply": "Aplicar",
+    "cancel": "Cancelar",
+    "about": "Acerca de",
+    "licenses": "Licencias de código abierto",
+    "dark": "Oscuro",
+    "light": "Claro",
+    "auto": "Automático",
+    "recent": "Colores recientes",
+    "save_recent": "Guardar en colores recientes",
+    "no_recent": "Aún no hay colores recientes. Guarda un color para conservarlo aquí.",
+    "choose_color": "Elige un color",
+    "hue": "Tono",
+    "color_value": "Valor del color",
+    "formats": "Formatos de color · selecciona un valor para copiar",
+    "pick_screen": "Elegir de la pantalla",
+    "capturing": "Capturando pantalla…",
+    "screen_prompt": "Selecciona un píxel de la imagen capturada.",
+    "copied": "{value} copiado al portapapeles.",
+    "copy_failed": "No se pudo copiar el color: {error}",
+    "saved": "{value} guardado en colores recientes.",
+    "save_failed": "No se pudo guardar el historial: {error}",
+    "theme_saved": "Preferencia de tema guardada.",
+    "theme_save_failed": "No se pudo guardar la preferencia de tema: {error}",
+    "theme": "Tema: {value}",
+    "use_color": "Usar {value}",
+    "version": "Versión {value}",
+    "commit": "Commit {value}",
+    "built": "Compilado {value}",
+    "about_title": "Acerca de cascolor",
+    "licenses_title": "Licencias de código abierto",
+    "screen_title": "Elegir un color de pantalla",
+    "input_hint": "Color HEX, RGB, HSL o CSS",
+    "invalid_color": "Introduce un color válido, como #3A86FF, rgb(58, 134, 255) o red.",
+    "color_applied": "Valor de color aplicado.",
+    "screen_selected": "Color de pantalla seleccionado: {value}",
+    "capture_failed": "Falló la captura de pantalla: {error}",
+    "capture_start_failed": "No se pudo iniciar la captura: {error}",
+    "capture_unavailable": "La captura de pantalla no está disponible: {error}"
+  },
+  "tui": {
+    "title": "cascolor | Tab: cambiar panel | h/j/k/l: navegar | c: copiar | s: guardar | i: escribir | t: tema | L: licencias | q: salir",
+    "formats_title": "Formatos de color (c: copiar | 1-5: copia rápida)",
+    "current_color": "Color actual",
+    "licenses_help": "Arriba/Abajo o RePág/AvPág para desplazar · L o Esc para cerrar",
+    "enter_color": "Escribe un color",
+    "input": "Entrada:",
+    "examples": "Ejemplos:",
+    "input_help": "Escribe un color (HEX, RGB, HSL, HSV, CMYK o CSS) | Intro: aplicar | Esc: cancelar",
+    "input_cancelled": "Entrada cancelada",
+    "color_set": "Color establecido: {value}",
+    "invalid_color": "Formato de color no válido: {value}",
+    "copy_failed": "Error al copiar: {error}",
+    "copied": "{format} copiado al portapapeles: {value}",
+    "history_saved": "{value} guardado en colores recientes",
+    "history_failed": "No se pudo guardar el historial: {error}",
+    "theme_saved": "Tema guardado: {value}",
+    "theme_failed": "No se pudo guardar el tema: {error}",
+    "panel": "Panel cambiado a: {value}",
+    "palette": "Paleta: columna={column} fila={row}",
+    "gradient": "Degradado: saturación={saturation} luminosidad={lightness}",
+    "panels": {
+      "palette": "Paleta",
+      "gradient": "Degradado",
+      "formats": "Formatos de color"
+    },
+    "palette_title": "Paleta de colores",
+    "gradient_title": "Selector de degradado"
+  },
+  "cli": {
+    "about": "Elige, inspecciona y convierte colores",
+    "color": "COLOR",
+    "shell_help": "Imprime las terminaciones del shell o el comando de inicialización",
+    "print_help": "Mostrar la ayuda",
+    "version_help": "Mostrar información de la versión",
+    "invalid_arguments": "Argumentos no válidos. Ejecuta --help para consultar el uso.",
+    "no_command": "cascolor — usa `cascolor convert <color>` o ejecuta con --ui gui/--ui tui",
+    "invalid_color": "color no válido: {error}",
+    "gui_unavailable": "La interfaz gráfica no está disponible en esta compilación.",
+    "interrupted": "interrumpido por una señal",
+    "warning_log": "aviso: no se pudieron inicializar los registros: {error}",
+    "invalid_theme": "valor de CASCOLOR_THEME no válido: {value}",
+    "invalid_ui": "valor de CASCOLOR_UI no válido: {value}",
+    "exit_codes": "Códigos de salida: 0 éxito; 1 error de ejecución; 2 argumentos no válidos; 65 entrada no válida; 66 entrada/recurso ausente; 69 capacidad no disponible; 74 error de E/S; 75 fallo temporal; 77 permiso denegado; 78 configuración no válida.",
+    "licenses_command": "--licenses no se puede usar con un subcomando"
+  },
+  "errors": {
+    "capture_no_screen": "no hay ninguna pantalla disponible para capturar",
+    "capture_failed": "no se pudo capturar la pantalla: {error}",
+    "terminal_io": "Error de E/S: {error}",
+    "terminal": "Error de terminal: {error}",
+    "application": "Error de la aplicación: {error}",
+    "config_io": "No se pudo acceder a la configuración: {error}",
+    "config_parse": "No se pudo analizar la configuración: {error}",
+    "config_serialize": "No se pudo serializar la configuración: {error}",
+    "config_path": "La ruta de configuración no es válida.",
+    "config_value": "Valor de configuración no válido: {value}",
+    "tui_io": "Error de E/S: {error}",
+    "tui_terminal": "Error de terminal: {error}",
+    "tui_application": "Error de la aplicación: {error}"
+  }
+}

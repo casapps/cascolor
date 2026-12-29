@@ -1,58 +1,59 @@
-# Rust
+# gitignore created on 12/27/26 at 00:00
+ignoredirmessage
+
+# Ignore commit and status markers
+**/.gitcommit
+**/.build_failed*
+**/.no_push
+**/.no_git
+**/.installed
+
+# Ignore backups and work-in-progress scripts
+**/*.bak
+**/*.rewrite.sh
+**/*.refactor.sh
+
+# Ignore local configuration, credentials, logs, and temporary files
+.env
+.env.local
+app.env
+default.env
+config.toml
+*.log
+*.tmp
+*.temp
+
+# Ignore Rust build output
 /target/
+/binaries/
+/releases/
 **/*.rs.bk
 *.pdb
 
-# Build outputs
-/binaries/
-/releases/
+# Ignore Docker Compose local state and overrides
+docker-compose.override.yml
+volumes/
+docker/volumes/
+.ci-tmp/
 
-# IDE
+# Ignore IDE and editor files
 .vscode/
 .idea/
 *.swp
 *.swo
 *~
-.DS_Store
 
-# Config (local testing)
-config.toml
-
-# Environment
-.env
-.env.local
-
-# Disable reminder in prompt
-ignoredirmessage
-
-# ignore .build_failed files
-**/.build_failed*
-
-# OS generated files
-### Linux ###
-
-# temporary files which can be created if a process still has a handle open of a deleted file
+# Ignore Linux generated files
 .fuse_hidden*
-
-# KDE directory preferences
 .directory
-
-# Linux trash folder which might appear on any partition or disk
 .Trash-*
-
-# .nfs files are created when an open file is removed but is still being accessed
 .nfs*
 
-### macOS ###
-# General
+# Ignore macOS generated files
 .DS_Store?
 .AppleDouble
 .LSOverride
-
-# Thumbnails
 ._*
-
-# Files that might appear in the root of a volume
 .DocumentRevisions-V100
 .fseventsd
 .Spotlight-V100
@@ -60,66 +61,24 @@ ignoredirmessage
 .Trashes
 .VolumeIcon.icns
 .com.apple.timemachine.donotpresent
-
-# Directories potentially created on remote AFP share
 .AppleDB
 .AppleDesktop
 Network Trash Folder
 Temporary Items
 .apdisk
-
-### macOS Patch ###
-# iCloud generated files
 *.icloud
 
-### Windows ###
-# Windows thumbnail cache files
+# Ignore Windows generated files
 Thumbs.db
 Thumbs.db:encryptable
 ehthumbs.db
 ehthumbs_vista.db
-
-# Dump file
 *.stackdump
-
-# Folder config file
 [Dd]esktop.ini
-
-# Recycle Bin used on file shares
 $RECYCLE.BIN/
-
-# Windows Installer files
 *.cab
 *.msi
 *.msix
 *.msm
 *.msp
-
-# misc
-!*/README*
-!inc/main.bash
-
-# Windows shortcuts
 *.lnk
-
-# ignore commit message
-**/.gitcommit
-
-# ignore .build_failed files
-**/.build_failed*
-
-# ignore .bak files
-**/*.bak
-
-# ignore .no_push files
-**/.no_push
-
-# ignore .no_git files
-**/.no_git
-
-# ignore .installed files
-**/.installed
-
-# ignore work in progress files
-**/*.rewrite.sh
-**/*.refactor.sh

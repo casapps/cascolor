@@ -1,7 +1,9 @@
 x-runtime: &runtime
   image: ${PROJECT_IMAGE:?set PROJECT_IMAGE to the built image reference}
   init: true
-  user: ${UID:-1000}:${GID:-1000}
+  environment:
+    APP_UID: ${APP_UID:-1000}
+    APP_GID: ${APP_GID:-1000}
 
 services:
   app:
@@ -13,6 +15,8 @@ services:
     profiles: ["x11"]
     command: ["--ui", "gui"]
     environment:
+      APP_UID: ${APP_UID:-1000}
+      APP_GID: ${APP_GID:-1000}
       DISPLAY: ${DISPLAY:?DISPLAY must be set}
       XAUTHORITY: /tmp/cascolor.xauth
     volumes:
@@ -24,6 +28,8 @@ services:
     profiles: ["wayland"]
     command: ["--ui", "gui"]
     environment:
+      APP_UID: ${APP_UID:-1000}
+      APP_GID: ${APP_GID:-1000}
       WAYLAND_DISPLAY: ${WAYLAND_DISPLAY:?WAYLAND_DISPLAY must be set}
       XDG_RUNTIME_DIR: /tmp/xdg
     volumes:

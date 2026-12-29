@@ -1,0 +1,180 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-26.04
+    container:
+      image: casjaysdev/rust:latest
+      options: '--user 0:0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check formatting and lint
+        run: |
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets --no-default-features -- -D warnings
+          cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+  test:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-26.04
+    container:
+      image: casjaysdev/rust:latest
+      options: '--user 0:0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Test, audit, and enforce coverage
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_root="${RUNNER_TEMP:-/tmp}/${GITHUB_REPOSITORY##*/}-runs"
+          mkdir -p "$run_root"
+          COVDIR="$(mktemp -d "$run_root/coverage-XXXXXX")"
+          trap 'rm -r -- "$COVDIR"' EXIT
+          chown 1000:1000 "$COVDIR"
+          export TMPDIR="$COVDIR" APP_UID=1000 APP_GID=1000 PYTHONDONTWRITEBYTECODE=1
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p '*_tests.py'
+          cargo test --workspace --no-default-features --no-fail-fast
+          cargo test --workspace --all-features --no-fail-fast
+          cargo doc --workspace --no-deps
+          cargo audit
+          cargo deny check licenses advisories bans sources
+          cargo tarpaulin --engine Llvm --workspace --all-features \
+            --exclude-files 'src/gui/**' 'src/vendor/**' \
+            --out Xml --output-dir "$COVDIR" --fail-under 60
+          python3 scripts/check-license-drift.py
+
+  build:
+    if: github.event_name != 'schedule'
+    needs: [lint, test]
+    runs-on: ubuntu-26.04
+    container:
+      image: casjaysdev/rust:latest
+      options: '--user 0:0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build the release target
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROJECT_NAME="${GITHUB_REPOSITORY##*/}"
+          VERSION="$(git rev-parse --short=7 HEAD)"
+          COMMIT_ID="$VERSION"
+          BUILD_EPOCH="$(date -u +%s)"
+          CARGO_TARGET_DIR="$RUNNER_TEMP/cargo-target"
+          export VERSION COMMIT_ID BUILD_EPOCH CARGO_TARGET_DIR
+          cargo --config .cargo/release-paths.toml build --release --target x86_64-unknown-linux-musl
+          binary="$CARGO_TARGET_DIR/x86_64-unknown-linux-musl/release/$PROJECT_NAME"
+          if readelf -d "$binary" | grep -q NEEDED || readelf -l "$binary" | grep -q INTERP; then
+            echo 'Unexpected dynamic dependency in the Linux release binary.' >&2
+            exit 1
+          fi
+
+  secret-scan:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Pick scan scope
+        id: scope
+        run: |
+          ZERO=0000000000000000000000000000000000000000
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            {
+              echo "base=$BASE_SHA"
+              echo "head=$HEAD_SHA"
+              echo 'results=verified,unknown'
+            } >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_EVENT_NAME" = push ] && [ "$BEFORE_SHA" != "$ZERO" ]; then
+            {
+              echo "base=$BEFORE_SHA"
+              echo "head=$AFTER_SHA"
+              echo 'results=verified,unknown'
+            } >> "$GITHUB_OUTPUT"
+          else
+            echo 'results=verified' >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.event.after }}
+      - uses: trufflesecurity/trufflehog@b2b0a92070f206ab7b5a1105d82a7f2f48d92341 # v3.99.0
+        with:
+          base: ${{ steps.scope.outputs.base }}
+          head: ${{ steps.scope.outputs.head }}
+          extra_args: --results=${{ steps.scope.outputs.results }} --exclude-paths=.github/trufflehog-exclude.txt
+
+  workflow-policy:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check workflow security policy
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/check-workflow-policy.py
+          if grep -R -nE '^[[:space:]]*pull_request_target:' .github/workflows .gitea/workflows .forgejo/workflows 2>/dev/null; then
+            echo '::error::pull_request_target is forbidden for untrusted code.'
+            exit 1
+          fi
+          matches="$(grep -RnE '^[[:space:]]*uses:' .github/ .gitea/ .forgejo/ 2>/dev/null | grep -vE '@[0-9a-f]{40}([[:space:]]|$)' || true)"
+          if [ -n "$matches" ]; then
+            echo '::error::Third-party workflow actions must use full commit SHAs.'
+            echo "$matches"
+            exit 1
+          fi
+
+  vuln-scan:
+    runs-on: ubuntu-26.04
+    container:
+      image: casjaysdev/rust:latest
+      options: '--user 0:0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Audit dependency vulnerabilities and policy
+        run: |
+          cargo audit
+          cargo deny check licenses advisories bans sources
+
+  image-scan:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build image for scanning
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUILD_EPOCH="$(date -u +%s)"
+          BUILD_DATE="$(date -u -d "@$BUILD_EPOCH" +%Y-%m-%dT%H:%M:%SZ)"
+          COMMIT_ID="$(git rev-parse --short=7 HEAD)"
+          IMAGE="scan-target:$COMMIT_ID"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+          docker buildx build --load --provenance=false --file docker/Dockerfile \
+            --build-arg PROJECT_ORG="$GITHUB_REPOSITORY_OWNER" \
+            --build-arg PROJECT_NAME="${GITHUB_REPOSITORY##*/}" \
+            --build-arg VERSION=devel --build-arg COMMIT_ID="$COMMIT_ID" \
+            --build-arg BUILD_EPOCH="$BUILD_EPOCH" --build-arg BUILD_DATE="$BUILD_DATE" \
+            --tag "$IMAGE" .
+      - name: Scan critical and high vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}
+          severity: CRITICAL,HIGH
+          exit-code: '1'

@@ -1,6 +1,5 @@
 use crate::DisplayInfo;
 use anyhow::{anyhow, Result};
-use fxhash::hash32;
 use std::{mem, ops::Deref, ptr};
 use widestring::U16CString;
 use windows::{
@@ -52,7 +51,7 @@ impl DisplayInfo {
         let (rotation, frequency) = get_rotation_frequency(sz_device).unwrap_or((0.0, 0.0));
 
         DisplayInfo {
-            id: hash32(sz_device_string.as_bytes()),
+            id: display_hash(sz_device_string.as_bytes()),
             raw_handle: h_monitor,
             x: rc_monitor.left,
             y: rc_monitor.top,
@@ -179,4 +178,10 @@ extern "system" fn monitor_enum_proc(
 
         TRUE
     }
+}
+
+fn display_hash(value: &[u8]) -> u32 {
+    value.iter().fold(0x811c9dc5, |hash, byte| {
+        (hash ^ u32::from(*byte)).wrapping_mul(0x01000193)
+    })
 }

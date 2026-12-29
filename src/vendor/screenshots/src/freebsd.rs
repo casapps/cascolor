@@ -1,7 +1,8 @@
 use anyhow::Result;
 use display_info::DisplayInfo;
 use image::RgbaImage;
-use libwayshot::{CaptureRegion, WayshotConnection};
+use libwayshot::region::{Position, Region};
+use libwayshot::{LogicalRegion, Size, WayshotConnection};
 use std::env::var_os;
 
 #[path = "linux/xorg.rs"]
@@ -13,17 +14,20 @@ fn wayland_detect() -> bool {
 
 fn wayland_capture(x: i32, y: i32, width: u32, height: u32) -> Result<RgbaImage> {
     let connection = WayshotConnection::new()?;
-    connection
+    let image = connection
         .screenshot(
-            CaptureRegion {
-                x_coordinate: x,
-                y_coordinate: y,
-                width: width as i32,
-                height: height as i32,
+            LogicalRegion {
+                inner: Region {
+                    position: Position { x, y },
+                    size: Size { width, height },
+                },
             },
             false,
-        )
-        .map_err(Into::into)
+        )?
+        .to_rgba8();
+    let (width, height) = image.dimensions();
+    RgbaImage::from_raw(width, height, image.into_raw())
+        .ok_or_else(|| anyhow::anyhow!("could not convert Wayland capture to an RGBA image"))
 }
 
 pub fn capture_screen(display_info: &DisplayInfo) -> Result<RgbaImage> {

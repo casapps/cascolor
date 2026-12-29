@@ -96,3 +96,5 @@
 *.7zip filter=lfs diff=lfs merge=lfs -text
 *.bzip2 filter=lfs diff=lfs merge=lfs -text
 
+# Preserve cargo-about license text line endings for exact attribution checks.
+LICENSE.md -text diff=markdown whitespace=cr-at-eol

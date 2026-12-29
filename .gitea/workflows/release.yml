@@ -1,45 +1,274 @@
-name: Stable Release
+name: Release
 
 on:
   push:
     tags:
-      - '[0-9]+.[0-9]+.[0-9]+'
-      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - '[vV][0-9]*'
+      - '[0-9]*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  release:
-    runs-on: ubuntu-latest
+  build:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-26.04
+    container:
+      image: casjaysdev/rust:latest
+      options: '--user 0:0'
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Get version
-        id: version
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Validate release tag and build the Linux binary
+        shell: bash
         run: |
-          VERSION="${GITHUB_REF#refs/tags/}"
-          VERSION="${VERSION#v}"
-          echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
-          echo "Building version: $VERSION"
-          
-          # Validate stable version
-          if echo "$VERSION" | grep -qE "beta|alpha|rc"; then
-            echo "Error: Stable version cannot contain pre-release identifiers"
+          set -euo pipefail
+          ref="$GITHUB_REF"
+          if [[ "$ref" != refs/tags/* ]]; then
+            echo "::error::Release requires a tag ref; received '$ref'."
+            exit 1
+          fi
+          tag="${ref#refs/tags/}"
+          if [[ ! "$tag" =~ ^[vV]?[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tag '$tag' is not MAJOR.MINOR.PATCH with an optional v or V prefix."
+            exit 1
+          fi
+          VERSION="${tag#[vV]}"
+          COMMIT_ID="$(git rev-parse --short=7 HEAD)"
+          BUILD_EPOCH="$(date -u +%s)"
+          export VERSION COMMIT_ID BUILD_EPOCH
+          CARGO_TARGET_DIR="$RUNNER_TEMP/cargo-target"
+          export CARGO_TARGET_DIR
+          cargo --config .cargo/release-paths.toml build --release --target x86_64-unknown-linux-musl
+          project_name="${GITHUB_REPOSITORY##*/}"
+          binary="$CARGO_TARGET_DIR/x86_64-unknown-linux-musl/release/$project_name"
+          if readelf -d "$binary" | grep -q NEEDED || readelf -l "$binary" | grep -q INTERP; then
+            echo '::error::Linux release binary has an unexpected dynamic dependency.'
             exit 1
           fi
 
-      - name: Update release.txt
-        run: echo "${{ steps.version.outputs.VERSION }}" > release.txt
-
-      - name: Build all platforms
-        run: make build VERSION=${{ steps.version.outputs.VERSION }}
-
-      - name: Create stable release
-        run: make release VERSION=${{ steps.version.outputs.VERSION }}
-
-      - name: Commit updated version
+  release:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+    container:
+      image: casjaysdev/rust:latest
+      options: '--user 0:0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Validate and ensure the release tag
+        shell: bash
+        env:
+          CONTEXT_REF: ${{ github.ref }}
+          RELEASE_TOKEN: ${{ secrets.GITEA_RELEASE_TOKEN }}
         run: |
-          git config user.name "gitea-actions[bot]"
-          git config user.email "gitea-actions[bot]@users.noreply.local"
-          git add release.txt
-          git commit -m "chore: bump version after release" || true
-          git push || true
+          set -euo pipefail
+          ref="$CONTEXT_REF"
+          if [[ "$ref" != refs/tags/* ]]; then
+            echo "::error::Release requires a tag ref; received '$ref'."
+            exit 1
+          fi
+          tag="${ref#refs/tags/}"
+          if [[ ! "$tag" =~ ^[vV]?[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tag '$tag' is not MAJOR.MINOR.PATCH with an optional v or V prefix."
+            exit 1
+          fi
+          if printf '%s' "$tag" | grep -qP '[[:space:][:cntrl:]]'; then
+            echo "::error::Tag '$tag' contains whitespace or control characters."
+            exit 1
+          fi
+          git tag -d "$tag" 2>/dev/null || true
+          git -c http.extraheader="Authorization: token $RELEASE_TOKEN" push origin ":refs/tags/$tag" 2>/dev/null || true
+          git tag "$tag"
+          git -c http.extraheader="Authorization: token $RELEASE_TOKEN" push origin "refs/tags/$tag"
+          VERSION="${tag#[vV]}"
+          COMMIT_ID="$(git rev-parse --short=7 HEAD)"
+          BUILD_EPOCH="$(date -u +%s)"
+          {
+            echo "VERSION=$VERSION"
+            echo "COMMIT_ID=$COMMIT_ID"
+            echo "BUILD_EPOCH=$BUILD_EPOCH"
+          } >> "$GITHUB_ENV"
+      - name: Rebuild supported release targets and generate release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          export VERSION COMMIT_ID BUILD_EPOCH
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/cargo-target"
+          PROJECT_NAME="${GITHUB_REPOSITORY##*/}"
+          release_dir="$RUNNER_TEMP/release-assets"
+          mkdir -p "$release_dir"
+          for target in \
+            x86_64-unknown-linux-musl aarch64-unknown-linux-musl \
+            x86_64-pc-windows-gnu aarch64-pc-windows-gnullvm \
+            x86_64-apple-darwin aarch64-apple-darwin x86_64-unknown-freebsd; do
+            if [ "$target" = x86_64-unknown-linux-musl ]; then
+              cargo --config .cargo/release-paths.toml build --release --target "$target"
+            else
+              cargo --config .cargo/release-paths.toml zigbuild --release --target "$target"
+            fi
+            case "$target" in
+              x86_64-unknown-linux-musl) output="$PROJECT_NAME-linux-amd64" ;;
+              aarch64-unknown-linux-musl) output="$PROJECT_NAME-linux-arm64" ;;
+              x86_64-pc-windows-gnu) output="$PROJECT_NAME-windows-amd64.exe" ;;
+              aarch64-pc-windows-gnullvm) output="$PROJECT_NAME-windows-arm64.exe" ;;
+              x86_64-apple-darwin) output="$PROJECT_NAME-darwin-amd64" ;;
+              aarch64-apple-darwin) output="$PROJECT_NAME-darwin-arm64" ;;
+              x86_64-unknown-freebsd) output="$PROJECT_NAME-freebsd-amd64" ;;
+            esac
+            binary="$CARGO_TARGET_DIR/$target/release/$PROJECT_NAME"
+            case "$target" in
+              *windows*) binary="$binary.exe" ;;
+            esac
+            case "$target" in
+              *-unknown-linux-musl)
+                if readelf -d "$binary" | grep -q NEEDED || readelf -l "$binary" | grep -q INTERP; then
+                  echo "::error::Unexpected dynamic dependency in $target binary."
+                  exit 1
+                fi
+                ;;
+              *-apple-darwin)
+                dependencies="$(llvm23-otool -L "$binary" | sed -n '2,$s/ (compatibility.*//p')"
+                while IFS= read -r dependency; do
+                  case "$dependency" in
+                    /System/Library/*|/usr/lib/*) ;;
+                    *) echo "::error::Unexpected macOS dependency: $dependency"; exit 1 ;;
+                  esac
+                done <<< "$dependencies"
+                ;;
+              *freebsd*)
+                dependencies="$(readelf -d "$binary" | sed -n 's/.*Shared library: \[\([^]]*\)\].*/\1/p')"
+                while IFS= read -r dependency; do
+                  case "$dependency" in
+                    libc.so.*|libthr.so.*|libm.so.*|libutil.so.*|libgcc_s.so.*) ;;
+                    *) echo "::error::Unexpected FreeBSD dependency: $dependency"; exit 1 ;;
+                  esac
+                done <<< "$dependencies"
+                ;;
+              *windows*)
+                imports="$(llvm23-objdump -p "$binary" | awk '/DLL Name:/ {print tolower($3)}')"
+                while IFS= read -r dependency; do
+                  case "$dependency" in
+                    kernel32.dll|advapi32.dll|bcrypt.dll|bcryptprimitives.dll|ntdll.dll|user32.dll|gdi32.dll|shell32.dll|ole32.dll|oleaut32.dll|combase.dll|rpcrt4.dll|ws2_32.dll|ucrtbase.dll|msvcrt.dll|winmm.dll|version.dll|shcore.dll|dwmapi.dll|imm32.dll|opengl32.dll|uxtheme.dll|api-ms-win-*.dll|ext-ms-win-*.dll) ;;
+                    *) echo "::error::Unexpected Windows dependency: $dependency"; exit 1 ;;
+                  esac
+                done <<< "$imports"
+                ;;
+            esac
+            cp "$binary" "$release_dir/$output"
+          done
+          for target in \
+            x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu \
+            x86_64-pc-windows-gnu aarch64-pc-windows-gnullvm \
+            x86_64-apple-darwin aarch64-apple-darwin; do
+            case "$target" in
+              x86_64-pc-windows-gnu)
+                cargo build --release --features gui --target "$target"
+                ;;
+              *)
+                cargo zigbuild --release --features gui --target "$target"
+                ;;
+            esac
+            case "$target" in
+              x86_64-unknown-linux-gnu) output="$PROJECT_NAME-gui-linux-amd64" ;;
+              aarch64-unknown-linux-gnu) output="$PROJECT_NAME-gui-linux-arm64" ;;
+              x86_64-pc-windows-gnu) output="$PROJECT_NAME-gui-windows-amd64.exe" ;;
+              aarch64-pc-windows-gnullvm) output="$PROJECT_NAME-gui-windows-arm64.exe" ;;
+              x86_64-apple-darwin) output="$PROJECT_NAME-gui-darwin-amd64" ;;
+              aarch64-apple-darwin) output="$PROJECT_NAME-gui-darwin-arm64" ;;
+            esac
+            binary="$CARGO_TARGET_DIR/$target/release/$PROJECT_NAME"
+            case "$target" in *windows*) binary="$binary.exe" ;; esac
+            case "$target" in
+              *-unknown-linux-gnu)
+                dependencies="$(readelf -d "$binary" | sed -n 's/.*Shared library: \[\([^]]*\)\].*/\1/p')"
+                while IFS= read -r dependency; do
+                  case "$dependency" in
+                    libc.so.6|libm.so.6|libdl.so.2|libpthread.so.0|librt.so.1|libgcc_s.so.1|ld-linux-x86-64.so.2|ld-linux-aarch64.so.1) ;;
+                    *) echo "::error::Unexpected Linux GUI dependency: $dependency"; exit 1 ;;
+                  esac
+                done <<< "$dependencies"
+                ;;
+              *-apple-darwin)
+                dependencies="$(llvm23-otool -L "$binary" | sed -n '2,$s/ (compatibility.*//p')"
+                while IFS= read -r dependency; do
+                  case "$dependency" in
+                    /System/Library/*|/usr/lib/*) ;;
+                    *) echo "::error::Unexpected macOS GUI dependency: $dependency"; exit 1 ;;
+                  esac
+                done <<< "$dependencies"
+                ;;
+              *windows*)
+                imports="$(llvm23-objdump -p "$binary" | awk '/DLL Name:/ {print tolower($3)}')"
+                while IFS= read -r dependency; do
+                  case "$dependency" in
+                    kernel32.dll|advapi32.dll|bcrypt.dll|bcryptprimitives.dll|ntdll.dll|user32.dll|gdi32.dll|shell32.dll|ole32.dll|oleaut32.dll|combase.dll|rpcrt4.dll|ws2_32.dll|ucrtbase.dll|msvcrt.dll|winmm.dll|version.dll|shcore.dll|dwmapi.dll|imm32.dll|opengl32.dll|uxtheme.dll|api-ms-win-*.dll|ext-ms-win-*.dll) ;;
+                    *) echo "::error::Unexpected Windows GUI dependency: $dependency"; exit 1 ;;
+                  esac
+                done <<< "$imports"
+                ;;
+            esac
+            cp "$binary" "$release_dir/$output"
+          done
+          cargo cyclonedx --format json --override-filename "$PROJECT_NAME-bom"
+          cp "$PROJECT_NAME-bom.json" "$release_dir/$PROJECT_NAME-bom.json"
+          previous_tag="$(git describe --tags --abbrev=0 "$GITHUB_SHA^" 2>/dev/null || true)"
+          if [ -n "$previous_tag" ]; then
+            git log --no-merges --format='- %s (%h)' "$previous_tag..$GITHUB_SHA" > "$release_dir/RELEASE_NOTES.md"
+          else
+            git log --no-merges --format='- %s (%h)' "$GITHUB_SHA" > "$release_dir/RELEASE_NOTES.md"
+          fi
+          if grep -nE '\$\{|\{\{|\{(project_name|project_org|version)\}' "$release_dir/RELEASE_NOTES.md"; then
+            echo '::error::Release notes contain an unexpanded variable or project placeholder.'
+            exit 1
+          fi
+          find "$release_dir" -maxdepth 1 -type f -print | sed 's|.*/||' | sort > "$RUNNER_TEMP/release-assets.list"
+          (cd "$release_dir" && xargs sha256sum < "$RUNNER_TEMP/release-assets.list" > sha256.txt)
+          (cd "$release_dir" && xargs sha512sum < "$RUNNER_TEMP/release-assets.list" > sha512.txt)
+      - name: Create release and upload assets
+        shell: bash
+        env:
+          RELEASE_TOKEN: ${{ secrets.GITEA_RELEASE_TOKEN }}
+          CONTEXT_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          tag="${CONTEXT_REF#refs/tags/}"
+          api_root="$GITHUB_SERVER_URL/api/v1"
+          authorization="token $RELEASE_TOKEN"
+          release_url="$api_root/repos/$GITHUB_REPOSITORY/releases"
+          if curl --fail --silent --show-error -H "Authorization: $authorization" \
+            -H 'Accept: application/json' "$release_url/tags/$tag" > "$RUNNER_TEMP/release-existing.json"; then
+            release_id="$(jq -r '.id' "$RUNNER_TEMP/release-existing.json")"
+            curl --fail --silent --show-error -X DELETE \
+              -H "Authorization: $authorization" "$release_url/$release_id"
+          fi
+          release_notes="$(cat "$RUNNER_TEMP/release-assets/RELEASE_NOTES.md")"
+          jq -n --arg tag "$tag" --arg notes "$release_notes" \
+            '{tag_name:$tag,name:$tag,body:$notes,draft:false,prerelease:false}' \
+            > "$RUNNER_TEMP/release-request.json"
+          curl --fail-with-body --silent --show-error -X POST \
+            -H "Authorization: $authorization" -H 'Accept: application/json' \
+            -H 'Content-Type: application/json' --data-binary "@$RUNNER_TEMP/release-request.json" \
+            "$release_url" > "$RUNNER_TEMP/release-response.json"
+          release_id="$(jq -r '.id' "$RUNNER_TEMP/release-response.json")"
+          upload_root="$api_root/repos/$GITHUB_REPOSITORY/releases/$release_id/assets"
+          if [ "$GITHUB_SERVER_URL" = https://github.com ]; then
+            upload_root="https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$release_id/assets"
+          fi
+          for asset in "$RUNNER_TEMP"/release-assets/*; do
+            name="$(basename "$asset")"
+            encoded_name="$(jq -rn --arg name "$name" '$name|@uri')"
+            curl --fail-with-body --silent --show-error -X POST \
+              -H "Authorization: $authorization" -H 'Content-Type: application/octet-stream' \
+              --data-binary "@$asset" "$upload_root?name=$encoded_name" >/dev/null
+          done

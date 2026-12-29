@@ -14,6 +14,8 @@ pub struct ColorPickerApp {
     value: f32,
     color_input: String,
     feedback: Option<(String, bool)>,
+    about_open: bool,
+    licenses_open: bool,
     capture_receiver: Option<Receiver<Result<super::eyedropper::CapturedScreen, String>>>,
     screen_preview: Option<ScreenPreview>,
 }
@@ -27,6 +29,24 @@ struct ScreenPreview {
 
 impl ColorPickerApp {
     pub fn new(config: Config, context: egui::Context) -> Self {
+        let mut fonts = egui::FontDefinitions::empty();
+        fonts.font_data.insert(
+            "cascolor-hack".to_owned(),
+            std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
+                "../../assets/fonts/Hack-Regular.ttf"
+            ))),
+        );
+        fonts
+            .families
+            .entry(egui::FontFamily::Proportional)
+            .or_default()
+            .push("cascolor-hack".to_owned());
+        fonts
+            .families
+            .entry(egui::FontFamily::Monospace)
+            .or_default()
+            .push("cascolor-hack".to_owned());
+        context.set_fonts(fonts);
         let initial_color = config
             .color_history
             .first()
@@ -42,6 +62,8 @@ impl ColorPickerApp {
             value,
             color_input: initial_color.to_hex(),
             feedback: None,
+            about_open: false,
+            licenses_open: false,
             capture_receiver: None,
             screen_preview: None,
         };
@@ -59,11 +81,10 @@ impl ColorPickerApp {
     }
 
     fn resolved_theme(&self) -> Theme {
-        let system_is_dark = self
-            .context
-            .system_theme()
-            .map(|theme| theme == egui::Theme::Dark);
-        Theme::resolve(&self.config.general.theme, system_is_dark)
+        Theme::resolve(
+            &self.config.general.theme,
+            crate::theme::system_theme_is_dark(&self.config.general.theme),
+        )
     }
 
     fn set_color(&mut self, color: CasColor) {
@@ -79,8 +100,14 @@ impl ColorPickerApp {
     fn copy_color(&mut self, format: ColorFormat) {
         let value = self.format_color(format);
         self.feedback = Some(match crate::clipboard::copy_to_clipboard(&value) {
-            Ok(()) => (format!("Copied {value} to clipboard."), false),
-            Err(error) => (format!("Could not copy color: {error}"), true),
+            Ok(()) => (
+                crate::i18n::render("common.copied", &[("value", &value)]),
+                false,
+            ),
+            Err(error) => (
+                crate::i18n::render("common.copy_failed", &[("error", &error.to_string())]),
+                true,
+            ),
         });
     }
 
@@ -92,8 +119,24 @@ impl ColorPickerApp {
             .color_history
             .truncate(self.config.general.history_size);
         self.feedback = Some(match self.config.save() {
-            Ok(()) => (format!("Saved {hex} to recent colors."), false),
-            Err(error) => (format!("Could not save color history: {error}"), true),
+            Ok(()) => {
+                crate::logging::record("state.color_saved", "info", "recent color saved");
+                (
+                    crate::i18n::render("common.saved", &[("value", &hex)]),
+                    false,
+                )
+            }
+            Err(error) => {
+                crate::logging::record(
+                    "state.color_save_failed",
+                    "error",
+                    "recent color save failed",
+                );
+                (
+                    crate::i18n::render("common.save_failed", &[("error", &error.to_string())]),
+                    true,
+                )
+            }
         });
     }
 
@@ -161,6 +204,9 @@ fn egui_color(color: Color) -> egui::Color32 {
 impl eframe::App for ColorPickerApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let context = ui.ctx().clone();
+        if crate::lifecycle::shutdown_requested() {
+            context.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
         self.poll_screen_capture(&context);
         self.apply_theme();
         let theme = self.resolved_theme();
@@ -175,33 +221,63 @@ impl eframe::App for ColorPickerApp {
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.heading("cascolor");
+                    if ui.button(crate::i18n::text("common.about")).clicked() {
+                        self.about_open = true;
+                    }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let previous = self.config.general.theme.clone();
                         egui::ComboBox::from_id_salt("theme_mode")
-                            .selected_text(format!("Theme: {:?}", self.config.general.theme))
+                            .selected_text(crate::i18n::render(
+                                "common.theme",
+                                &[(
+                                    "value",
+                                    crate::i18n::theme_name(&format!(
+                                        "{:?}",
+                                        self.config.general.theme
+                                    )),
+                                )],
+                            ))
                             .show_ui(ui, |ui| {
                                 ui.selectable_value(
                                     &mut self.config.general.theme,
                                     ThemeMode::Dark,
-                                    "Dark",
+                                    crate::i18n::text("common.dark"),
                                 );
                                 ui.selectable_value(
                                     &mut self.config.general.theme,
                                     ThemeMode::Light,
-                                    "Light",
+                                    crate::i18n::text("common.light"),
                                 );
                                 ui.selectable_value(
                                     &mut self.config.general.theme,
                                     ThemeMode::Auto,
-                                    "Auto",
+                                    crate::i18n::text("common.auto"),
                                 );
                             });
                         if self.config.general.theme != previous {
                             self.apply_theme();
                             self.feedback = Some(match self.config.save() {
-                                Ok(()) => ("Theme preference saved.".to_owned(), false),
+                                Ok(()) => {
+                                    crate::logging::record(
+                                        "config.saved",
+                                        "info",
+                                        "configuration saved",
+                                    );
+                                    (crate::i18n::text("common.theme_saved").to_owned(), false)
+                                }
                                 Err(error) => {
-                                    (format!("Could not save theme preference: {error}"), true)
+                                    crate::logging::record(
+                                        "config.save_failed",
+                                        "error",
+                                        "configuration save failed",
+                                    );
+                                    (
+                                        crate::i18n::render(
+                                            "common.theme_save_failed",
+                                            &[("error", &error.to_string())],
+                                        ),
+                                        true,
+                                    )
                                 }
                             });
                         }
@@ -228,12 +304,16 @@ impl eframe::App for ColorPickerApp {
                 });
 
                 ui.add_space(20.0);
-                ui.label(egui::RichText::new("Choose a color").strong().color(text));
+                ui.label(
+                    egui::RichText::new(crate::i18n::text("common.choose_color"))
+                        .strong()
+                        .color(text),
+                );
                 ui.add_space(8.0);
                 self.draw_picker(ui, accent);
                 ui.add_space(12.0);
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("Hue").color(muted));
+                    ui.label(egui::RichText::new(crate::i18n::text("common.hue")).color(muted));
                     if ui
                         .add(egui::Slider::new(&mut self.hue, 0.0..=360.0).suffix("°"))
                         .changed()
@@ -246,24 +326,29 @@ impl eframe::App for ColorPickerApp {
 
                 ui.add_space(12.0);
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("Color value").color(muted));
+                    ui.label(
+                        egui::RichText::new(crate::i18n::text("common.color_value")).color(muted),
+                    );
                     let input = ui.add_sized(
                         [ui.available_width() - 72.0, 40.0],
                         egui::TextEdit::singleline(&mut self.color_input)
-                            .hint_text("#RRGGBB")
+                            .hint_text(crate::i18n::text("common.input_hint"))
                             .font(egui::TextStyle::Monospace),
                     );
                     if (input.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)))
-                        || ui.button("Apply").clicked()
+                        || ui.button(crate::i18n::text("common.apply")).clicked()
                     {
-                        match CasColor::from_hex(&self.color_input) {
+                        match CasColor::parse(&self.color_input) {
                             Ok(color) => {
                                 self.set_color(color);
-                                self.feedback = Some(("Color value applied.".to_owned(), false));
+                                self.feedback = Some((
+                                    crate::i18n::text("common.color_applied").to_owned(),
+                                    false,
+                                ));
                             }
                             Err(_) => {
                                 self.feedback = Some((
-                                    "Enter a six-digit HEX value, such as #3A86FF.".to_owned(),
+                                    crate::i18n::text("common.invalid_color").to_owned(),
                                     true,
                                 ));
                             }
@@ -273,7 +358,7 @@ impl eframe::App for ColorPickerApp {
 
                 ui.add_space(16.0);
                 ui.label(
-                    egui::RichText::new("Color formats · select a value to copy")
+                    egui::RichText::new(crate::i18n::text("common.formats"))
                         .strong()
                         .color(text),
                 );
@@ -294,13 +379,13 @@ impl eframe::App for ColorPickerApp {
 
                 ui.add_space(16.0);
                 ui.horizontal_wrapped(|ui| {
-                    if ui.button("Save to recent colors").clicked() {
+                    if ui.button(crate::i18n::text("common.save_recent")).clicked() {
                         self.save_color();
                     }
                     let pick_label = if self.capture_receiver.is_some() {
-                        "Capturing screen…"
+                        crate::i18n::text("common.capturing")
                     } else {
-                        "Pick from screen"
+                        crate::i18n::text("common.pick_screen")
                     };
                     if ui
                         .add_enabled(
@@ -316,12 +401,15 @@ impl eframe::App for ColorPickerApp {
                 if self.config.color_history.is_empty() {
                     ui.add_space(12.0);
                     ui.label(
-                        egui::RichText::new("No recent colors yet. Save a color to keep it here.")
-                            .color(muted),
+                        egui::RichText::new(crate::i18n::text("common.no_recent")).color(muted),
                     );
                 } else {
                     ui.add_space(12.0);
-                    ui.label(egui::RichText::new("Recent colors").strong().color(text));
+                    ui.label(
+                        egui::RichText::new(crate::i18n::text("common.recent"))
+                            .strong()
+                            .color(text),
+                    );
                     ui.horizontal_wrapped(|ui| {
                         for hex in self.config.color_history.clone() {
                             let Ok(color) = CasColor::from_hex(&hex) else {
@@ -331,7 +419,14 @@ impl eframe::App for ColorPickerApp {
                             let button = egui::Button::new(egui::RichText::new(&hex).monospace())
                                 .fill(egui::Color32::from_rgb(red, green, blue))
                                 .min_size(egui::vec2(72.0, 40.0));
-                            if ui.add(button).on_hover_text(format!("Use {hex}")).clicked() {
+                            if ui
+                                .add(button)
+                                .on_hover_text(crate::i18n::render(
+                                    "common.use_color",
+                                    &[("value", &hex)],
+                                ))
+                                .clicked()
+                            {
                                 self.set_color(color);
                             }
                         }
@@ -349,10 +444,45 @@ impl eframe::App for ColorPickerApp {
                 }
             });
         self.show_screen_capture(&context);
+        self.show_about(&context);
     }
 }
 
 impl ColorPickerApp {
+    fn show_about(&mut self, context: &egui::Context) {
+        let mut about_open = self.about_open;
+        let mut open_licenses = false;
+        egui::Window::new(crate::i18n::text("common.about_title"))
+            .open(&mut about_open)
+            .show(context, |ui| {
+                ui.label(crate::i18n::render(
+                    "common.version",
+                    &[("value", crate::version::VERSION)],
+                ));
+                ui.label(crate::i18n::render(
+                    "common.commit",
+                    &[("value", crate::version::COMMIT_ID)],
+                ));
+                ui.label(crate::i18n::render(
+                    "common.built",
+                    &[("value", &crate::version::build_date())],
+                ));
+                if ui.button(crate::i18n::text("common.licenses")).clicked() {
+                    open_licenses = true;
+                }
+            });
+        self.about_open = about_open;
+        self.licenses_open |= open_licenses;
+        egui::Window::new(crate::i18n::text("common.licenses_title"))
+            .open(&mut self.licenses_open)
+            .default_size([640.0, 520.0])
+            .show(context, |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    ui.add(egui::Label::new(include_str!("../../LICENSE.md")).selectable(true));
+                });
+            });
+    }
+
     fn start_screen_capture(&mut self, context: &egui::Context) {
         if self.capture_receiver.is_some() {
             return;
@@ -371,16 +501,23 @@ impl ColorPickerApp {
         if let Err(error) = spawn_result {
             self.capture_receiver = None;
             context.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
-            self.feedback = Some((format!("Could not start screen capture: {error}"), true));
+            self.feedback = Some((
+                crate::i18n::render(
+                    "common.capture_start_failed",
+                    &[("error", &error.to_string())],
+                ),
+                true,
+            ));
         }
     }
 
     fn poll_screen_capture(&mut self, context: &egui::Context) {
         let result = match self.capture_receiver.as_ref().map(Receiver::try_recv) {
             Some(Ok(result)) => Some(result),
-            Some(Err(TryRecvError::Disconnected)) => {
-                Some(Err("capture worker stopped unexpectedly".to_owned()))
-            }
+            Some(Err(TryRecvError::Disconnected)) => Some(Err(crate::i18n::text(
+                "common.capture_unavailable",
+            )
+            .to_owned())),
             Some(Err(TryRecvError::Empty)) => {
                 context.request_repaint_after(Duration::from_millis(50));
                 None
@@ -409,12 +546,14 @@ impl ColorPickerApp {
                     height: captured.height,
                     pixels: captured.pixels,
                 });
-                self.feedback = Some((
-                    "Select a pixel in the captured screen image.".to_owned(),
-                    false,
-                ));
+                self.feedback = Some((crate::i18n::text("common.screen_prompt").to_owned(), false));
             }
-            Err(error) => self.feedback = Some((format!("Screen capture failed: {error}"), true)),
+            Err(error) => {
+                self.feedback = Some((
+                    crate::i18n::render("common.capture_failed", &[("error", &error.to_string())]),
+                    true,
+                ))
+            }
         }
     }
 
@@ -425,7 +564,7 @@ impl ColorPickerApp {
         let mut open = true;
         let mut cancel = false;
         let mut selected = None;
-        egui::Window::new("Pick a screen color")
+        egui::Window::new(crate::i18n::text("common.screen_title"))
             .open(&mut open)
             .resizable(true)
             .show(context, |ui| {
@@ -456,16 +595,36 @@ impl ColorPickerApp {
                         selected = Some(CasColor::from_rgb(pixel[0], pixel[1], pixel[2]));
                     }
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.button(crate::i18n::text("common.cancel")).clicked() {
                     cancel = true;
                 }
             });
         if let Some(color) = selected {
             self.set_color(color);
-            self.feedback = Some((format!("Screen color selected: {}", color.to_hex()), false));
+            self.feedback = Some((
+                crate::i18n::render("common.screen_selected", &[("value", &color.to_hex())]),
+                false,
+            ));
             self.screen_preview = None;
         } else if !open || cancel {
             self.screen_preview = None;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gui_state_loads_history_and_formats_updated_color() {
+        let config = Config {
+            color_history: vec!["#336699".to_owned()],
+            ..Config::default()
+        };
+        let mut app = ColorPickerApp::new(config, egui::Context::default());
+        assert_eq!(app.current_color.to_hex(), "#336699");
+        app.set_color(CasColor::from_rgb(255, 0, 0));
+        assert_eq!(app.format_color(ColorFormat::Hex), "#FF0000");
     }
 }

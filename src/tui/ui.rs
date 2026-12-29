@@ -11,7 +11,10 @@ use crate::color::ColorFormat;
 use crate::theme::{Theme, terminal_palette_dark, terminal_palette_light};
 
 pub fn draw(f: &mut Frame, app: &TuiApp) {
-    let theme = Theme::resolve(&app.config.general.theme, None);
+    let theme = Theme::resolve(
+        &app.config.general.theme,
+        crate::theme::system_theme_is_dark(&app.config.general.theme),
+    );
     let true_color = std::env::var("COLORTERM")
         .is_ok_and(|value| matches!(value.as_str(), "truecolor" | "24bit"));
     let (bg, fg, border, accent, on_accent) = if true_color {
@@ -36,6 +39,11 @@ pub fn draw(f: &mut Frame, app: &TuiApp) {
             indexed_color(&palette.on_accent),
         )
     };
+
+    if app.show_licenses {
+        draw_licenses(f, app, bg, fg, accent);
+        return;
+    }
 
     // Main layout: [Palette 30%][Gradient+Formats 70%]
     let main_chunks = Layout::default()
@@ -88,7 +96,7 @@ fn draw_palette_grid(
     };
 
     let block = Block::default()
-        .title(" Color Palette ")
+        .title(format!(" {} ", crate::i18n::text("tui.palette_title")))
         .borders(Borders::ALL)
         .border_style(border_style)
         .style(Style::default().bg(bg));
@@ -159,7 +167,7 @@ fn draw_gradient_picker(
     };
 
     let block = Block::default()
-        .title(" Gradient Picker ")
+        .title(format!(" {} ", crate::i18n::text("tui.gradient_title")))
         .borders(Borders::ALL)
         .border_style(border_style)
         .style(Style::default().bg(bg));
@@ -218,7 +226,7 @@ fn draw_format_list(
     };
 
     let block = Block::default()
-        .title(" Color Formats (c: copy | 1-5: quick copy) ")
+        .title(format!(" {} ", crate::i18n::text("tui.formats_title")))
         .borders(Borders::ALL)
         .border_style(border_style)
         .style(Style::default().bg(bg).fg(fg));
@@ -236,7 +244,10 @@ fn draw_format_list(
                 "  ████████  ",
                 Style::default().fg(color_rgb).add_modifier(Modifier::BOLD),
             ),
-            Span::styled("  Current Color", Style::default().fg(fg)),
+            Span::styled(
+                format!("  {}", crate::i18n::text("tui.current_color")),
+                Style::default().fg(fg),
+            ),
         ]),
         Line::from(""),
     ];
@@ -296,6 +307,28 @@ fn draw_status_bar(f: &mut Frame, app: &TuiApp, area: Rect, bg: Color, fg: Color
     f.render_widget(status, inner);
 }
 
+fn draw_licenses(f: &mut Frame, app: &TuiApp, bg: Color, fg: Color, accent: Color) {
+    let area = f.area();
+    let block = Block::default()
+        .title(format!(" {} ", crate::i18n::text("common.licenses_title")))
+        .title_bottom(format!(" {} ", crate::i18n::text("tui.licenses_help")))
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(accent))
+        .style(Style::default().bg(bg).fg(fg));
+    let content = format!(
+        "cascolor {} | {} | {}\n\n{}",
+        crate::i18n::render("common.version", &[("value", crate::version::VERSION)]),
+        crate::i18n::render("common.commit", &[("value", crate::version::COMMIT_ID)]),
+        crate::i18n::render("common.built", &[("value", &crate::version::build_date())]),
+        include_str!("../../LICENSE.md")
+    );
+    let text = Paragraph::new(content)
+        .block(block)
+        .scroll((app.license_scroll, 0))
+        .wrap(Wrap { trim: false });
+    f.render_widget(text, area);
+}
+
 fn draw_input_overlay(
     f: &mut Frame,
     app: &TuiApp,
@@ -308,7 +341,7 @@ fn draw_input_overlay(
     let area = centered_rect(60, 20, f.area());
 
     let block = Block::default()
-        .title(" Enter Color ")
+        .title(format!(" {} ", crate::i18n::text("tui.enter_color")))
         .borders(Borders::ALL)
         .border_style(Style::default().fg(accent).add_modifier(Modifier::BOLD))
         .style(Style::default().bg(bg));
@@ -319,7 +352,10 @@ fn draw_input_overlay(
     let text = vec![
         Line::from(""),
         Line::from(vec![
-            Span::styled("  Input: ", Style::default().fg(fg)),
+            Span::styled(
+                format!("  {} ", crate::i18n::text("tui.input")),
+                Style::default().fg(fg),
+            ),
             Span::styled(
                 &app.input_text,
                 Style::default().fg(accent).add_modifier(Modifier::BOLD),
@@ -328,7 +364,7 @@ fn draw_input_overlay(
         ]),
         Line::from(""),
         Line::from(Span::styled(
-            "  Examples:",
+            format!("  {}", crate::i18n::text("tui.examples")),
             Style::default().fg(fg).add_modifier(Modifier::DIM),
         )),
         Line::from(Span::styled(
@@ -378,4 +414,21 @@ fn indexed_color(index: &str) -> Color {
         .parse::<u8>()
         .map(Color::Indexed)
         .unwrap_or(Color::Reset)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Config;
+    use ratatui::{Terminal, backend::TestBackend};
+
+    #[test]
+    fn tui_renders_initial_color_and_format_panels() {
+        let backend = TestBackend::new(120, 40);
+        let mut terminal = Terminal::new(backend).expect("test terminal should initialize");
+        let app = TuiApp::new(Config::default());
+        terminal
+            .draw(|frame| draw(frame, &app))
+            .expect("initial TUI frame should render");
+    }
 }

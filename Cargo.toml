@@ -6,25 +6,43 @@ authors = ["casapps"]
 license = "MIT"
 description = "Beautiful cross-platform color picker with GUI and TUI support"
 repository = "https://github.com/casapps/cascolor"
+homepage = ""
+rust-version = "1.101"
 keywords = ["color", "picker", "gui", "tui", "cross-platform"]
 categories = ["command-line-utilities", "graphics"]
+
+[features]
+default = []
+gui = ["dep:eframe", "dep:screenshots"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 csscolorparser = "0.9"
-screenshots = "0.8.10"
+screenshots = { version = "0.8.10", optional = true }
 toml = "0.8"
 dirs = "5"
-clap = { version = "4", features = ["derive"] }
+clap = { version = "4", features = ["derive", "string"] }
 clap_complete = "4"
 anyhow = "1"
 arboard = "3"
-eframe = { version = "0.38.1", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
-ratatui = "0.29"
-crossterm = "0.28"
+eframe = { version = "0.38.1", default-features = false, features = ["glow", "wayland", "x11"], optional = true }
+ratatui = { version = "0.30", default-features = false, features = ["crossterm_0_29"] }
+crossterm = "0.29"
 tempfile = "3"
-jiff = "1"
+time = { version = "0.3", features = ["formatting", "local-offset", "parsing"] }
+ctrlc = "3"
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.29", features = ["user"] }
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+futures-lite = "2"
+zbus = "6.9"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Registry"] }
 
 [patch.crates-io]
 display-info = { path = "src/vendor/display-info" }

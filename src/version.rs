@@ -15,15 +15,21 @@ pub const BUILD_EPOCH: &str = match option_env!("APP_BUILD_EPOCH") {
     None => "0",
 };
 
-pub fn print_version() {
-    println!("cascolor {VERSION}");
-    println!("Commit: {COMMIT_ID}");
+pub fn print_version(binary_name: &str) {
+    println!("{binary_name} {VERSION}");
+    println!(
+        "{}",
+        crate::i18n::render("common.commit", &[("value", COMMIT_ID)])
+    );
     let date = build_date();
     if date != "N/A" {
-        println!("Built: {date}");
+        println!(
+            "{}",
+            crate::i18n::render("common.built", &[("value", &date)])
+        );
     }
     if !OFFICIAL_SITE.is_empty() {
-        println!("Website: {OFFICIAL_SITE}");
+        println!("{}: {OFFICIAL_SITE}", crate::i18n::text("common.website"));
     }
 }
 
@@ -37,9 +43,7 @@ pub fn get_commit() -> &'static str {
 
 pub fn build_date() -> String {
     match BUILD_EPOCH.parse::<i64>() {
-        Ok(epoch) if epoch > 0 => jiff::Timestamp::from_second(epoch)
-            .map(|timestamp| timestamp.strftime("%Y-%m-%dT%H:%M:%SZ").to_string())
-            .unwrap_or_else(|_| "N/A".into()),
+        Ok(epoch) if epoch > 0 => crate::i18n::datetime(epoch).unwrap_or_else(|_| "N/A".into()),
         _ => "N/A".into(),
     }
 }

@@ -1,4 +1,104 @@
 use crate::config::ThemeMode;
+use std::sync::OnceLock;
+
+static SYSTEM_THEME_IS_DARK: OnceLock<Option<bool>> = OnceLock::new();
+
+pub fn system_theme_is_dark(mode: &ThemeMode) -> Option<bool> {
+    if !matches!(mode, ThemeMode::Auto) {
+        return None;
+    }
+    SYSTEM_THEME_IS_DARK
+        .get_or_init(detect_system_theme)
+        .to_owned()
+}
+
+fn detect_system_theme() -> Option<bool> {
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    {
+        futures_lite::future::block_on(async {
+            let connection = zbus::Connection::session().await.ok()?;
+            let proxy = zbus::Proxy::new(
+                &connection,
+                "org.freedesktop.portal.Desktop",
+                "/org/freedesktop/portal/desktop",
+                "org.freedesktop.portal.Settings",
+            )
+            .await
+            .ok()?;
+            let value: zbus::OwnedVariant = proxy
+                .call("Read", &("org.freedesktop.appearance", "color-scheme"))
+                .await
+                .ok()?;
+            match u32::try_from(&value).ok()? {
+                1 => Some(true),
+                2 => Some(false),
+                _ => None,
+            }
+        })
+    }
+    #[cfg(target_os = "windows")]
+    {
+        windows_system_theme_is_dark()
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let output = std::process::Command::new("defaults")
+            .args(["read", "-g", "AppleInterfaceStyle"])
+            .output()
+            .ok()?;
+        Some(
+            String::from_utf8_lossy(&output.stdout)
+                .trim()
+                .eq_ignore_ascii_case("dark"),
+        )
+    }
+    #[cfg(not(any(
+        target_os = "linux",
+        target_os = "freebsd",
+        target_os = "windows",
+        target_os = "macos"
+    )))]
+    None
+}
+
+#[cfg(target_os = "windows")]
+fn windows_system_theme_is_dark() -> Option<bool> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::System::Registry::{
+        HKEY_CURRENT_USER, KEY_READ, REG_DWORD, RegCloseKey, RegOpenKeyExW, RegQueryValueExW,
+    };
+
+    let key_path =
+        std::ffi::OsStr::new("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize")
+            .encode_wide()
+            .chain(Some(0))
+            .collect::<Vec<_>>();
+    let value_name = "AppsUseLightTheme"
+        .encode_utf16()
+        .chain(Some(0))
+        .collect::<Vec<_>>();
+    let mut key = std::ptr::null_mut();
+    let status =
+        unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, key_path.as_ptr(), 0, KEY_READ, &mut key) };
+    if status != 0 {
+        return None;
+    }
+    let mut value = 1u32;
+    let mut value_type = 0u32;
+    let mut size = std::mem::size_of::<u32>() as u32;
+    let status = unsafe {
+        RegQueryValueExW(
+            key,
+            value_name.as_ptr(),
+            std::ptr::null(),
+            &mut value_type,
+            (&mut value as *mut u32).cast(),
+            &mut size,
+        )
+    };
+    unsafe { RegCloseKey(key) };
+    (status == 0 && value_type == REG_DWORD).then_some(value == 0)
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Color {

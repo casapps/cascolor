@@ -41,9 +41,6 @@ version = "2.3"
 [target."cfg(target_os = \"macos\")".dependencies.core-graphics]
 version = "0.22"
 
-[target."cfg(target_os = \"windows\")".dependencies.fxhash]
-version = "0.2"
-
 [target."cfg(target_os = \"windows\")".dependencies.widestring]
 version = "1.0"
 
@@ -59,14 +56,16 @@ version = "0.9"
 features = ["vendored"]
 
 [target."cfg(target_os=\"linux\")".dependencies.libwayshot]
-version = "0.2"
+version = "0.10"
+default-features = false
 
 [target."cfg(target_os=\"linux\")".dependencies.xcb]
 version = "1.2"
 features = ["dl"]
 
 [target."cfg(target_os=\"freebsd\")".dependencies.libwayshot]
-version = "0.2"
+version = "0.10"
+default-features = false
 
 [target."cfg(target_os=\"freebsd\")".dependencies.xcb]
 version = "1.2"

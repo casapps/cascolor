@@ -10,8 +10,12 @@ pub enum EyedropperError {
 impl fmt::Display for EyedropperError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Capture(error) => write!(f, "could not capture the screen: {error}"),
-            Self::NoScreen => f.write_str("no screen is available for capture"),
+            Self::Capture(error) => write!(
+                f,
+                "{}",
+                crate::i18n::render("errors.capture_failed", &[("error", error)])
+            ),
+            Self::NoScreen => f.write_str(crate::i18n::text("errors.capture_no_screen")),
         }
     }
 }

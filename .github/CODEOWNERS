@@ -1,0 +1,6 @@
+# Require a project owner for every change.
+* @casapps
+
+# Security-sensitive release and workflow configuration.
+.github/ @casapps
+docker/ @casapps

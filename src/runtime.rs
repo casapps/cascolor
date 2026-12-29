@@ -29,15 +29,105 @@ impl Env {
     }
 
     fn truthy(&self, key: &str) -> bool {
-        self.0.get(key).is_some_and(|value| {
-            !value.is_empty()
-                && !matches!(value.to_ascii_lowercase().as_str(), "0" | "false" | "no")
-        })
+        self.0
+            .get(key)
+            .is_some_and(|value| parse_bool(value) == Some(true))
+    }
+
+    fn falsey(&self, key: &str) -> bool {
+        self.0
+            .get(key)
+            .is_some_and(|value| parse_bool(value) == Some(false))
     }
 
     fn is(&self, key: &str, value: &str) -> bool {
         self.0.get(key).is_some_and(|found| found == value)
     }
+}
+
+pub fn parse_bool(value: &str) -> Option<bool> {
+    let value = value.trim().to_ascii_lowercase();
+    if is_truthy(&value) {
+        Some(true)
+    } else if is_falsey(&value) {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+fn is_truthy(value: &str) -> bool {
+    matches!(
+        value.to_ascii_lowercase().as_str(),
+        "1" | "y"
+            | "t"
+            | "yes"
+            | "true"
+            | "on"
+            | "ok"
+            | "okay"
+            | "enable"
+            | "enabled"
+            | "yep"
+            | "yup"
+            | "yeah"
+            | "ja"
+            | "aye"
+            | "si"
+            | "oui"
+            | "da"
+            | "hai"
+            | "affirmative"
+            | "accept"
+            | "allow"
+            | "grant"
+            | "agree"
+            | "approve"
+            | "confirm"
+            | "permit"
+            | "include"
+            | "active"
+            | "sure"
+            | "totally"
+            | "always"
+    )
+}
+
+fn is_falsey(value: &str) -> bool {
+    matches!(
+        value.to_ascii_lowercase().as_str(),
+        "0" | "n"
+            | "f"
+            | "no"
+            | "false"
+            | "off"
+            | "disable"
+            | "disabled"
+            | "nope"
+            | "nah"
+            | "nay"
+            | "nee"
+            | "nix"
+            | "nein"
+            | "non"
+            | "niet"
+            | "iie"
+            | "lie"
+            | "negative"
+            | "reject"
+            | "block"
+            | "revoke"
+            | "deny"
+            | "disagree"
+            | "decline"
+            | "cancel"
+            | "forbid"
+            | "exclude"
+            | "inactive"
+            | "noway"
+            | "never"
+            | "none"
+    )
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -55,16 +145,21 @@ pub struct Capabilities {
 
 impl Capabilities {
     pub fn from_process() -> Self {
+        let has_display = std::env::var_os("WAYLAND_DISPLAY")
+            .is_some_and(|value| !value.is_empty())
+            || std::env::var_os("DISPLAY").is_some_and(|value| !value.is_empty());
+        let local_desktop = (cfg!(target_os = "windows") || cfg!(target_os = "macos"))
+            && !std::env::var("CI").is_ok_and(|value| parse_bool(&value) == Some(true));
         Self {
-            gui_supported: true,
+            gui_supported: cfg!(feature = "gui"),
             tui_supported: true,
             stdin_tty: std::io::stdin().is_terminal(),
             stdout_tty: std::io::stdout().is_terminal(),
-            interactive_launch: std::io::stdin().is_terminal(),
+            interactive_launch: std::io::stdin().is_terminal() || has_display || local_desktop,
             machine_output_requested: false,
             tui_requires_formatting: true,
-            local_windows_session: cfg!(target_os = "windows"),
-            local_macos_session: cfg!(target_os = "macos"),
+            local_windows_session: cfg!(target_os = "windows") && local_desktop,
+            local_macos_session: cfg!(target_os = "macos") && local_desktop,
         }
     }
 }
@@ -92,15 +187,22 @@ pub fn detect_ui_mode(
         || caps.local_windows_session
         || caps.local_macos_session;
     let headless = env.truthy("CASCOLOR_HEADLESS");
-    if caps.gui_supported && !remote && !headless && display && caps.interactive_launch {
+    let automation = env.truthy("CI") || (env.has("CI") && !env.falsey("CI"));
+    if caps.gui_supported
+        && !env.is("TERM", "dumb")
+        && !remote
+        && !headless
+        && display
+        && caps.interactive_launch
+    {
         return UiMode::Gui;
     }
     let no_tui = plain
         || !caps.stdin_tty
         || !caps.stdout_tty
         || env.is("TERM", "dumb")
-        || env.truthy("CI")
-        || (env.truthy("NO_COLOR") && caps.tui_requires_formatting)
+        || automation
+        || (env.has("NO_COLOR") && caps.tui_requires_formatting)
         || caps.machine_output_requested;
     if caps.tui_supported && !no_tui {
         UiMode::Tui
@@ -128,7 +230,7 @@ mod tests {
     }
 
     #[test]
-    fn prefers_local_gui_and_blocks_remote_gui() {
+    fn prefers_local_gui_and_keeps_tui_available_over_ssh() {
         assert_eq!(
             detect_ui_mode(
                 &Env::from_pairs(&[("WAYLAND_DISPLAY", "wayland-0")]),
@@ -146,6 +248,19 @@ mod tests {
                 false
             ),
             UiMode::Tui
+        );
+    }
+
+    #[test]
+    fn term_dumb_blocks_automatic_gui_selection() {
+        assert_eq!(
+            detect_ui_mode(
+                &Env::from_pairs(&[("DISPLAY", ":0"), ("TERM", "dumb")]),
+                &caps(),
+                None,
+                false,
+            ),
+            UiMode::Cli
         );
     }
 
@@ -177,6 +292,36 @@ mod tests {
         assert_eq!(
             detect_ui_mode(&Env::from_pairs(&[("CI", "true")]), &caps(), None, false),
             UiMode::Cli
+        );
+    }
+
+    #[test]
+    fn boolean_words_are_trimmed_and_case_insensitive() {
+        for value in ["  TRUE ", "Ja", "enabled", "OKAY", "always"] {
+            assert!(Env::from_pairs(&[("VALUE", value)]).truthy("VALUE"));
+        }
+        for value in ["  FALSE ", "No", "disabled", "NIET", "never"] {
+            assert!(Env::from_pairs(&[("VALUE", value)]).falsey("VALUE"));
+        }
+        let unknown = Env::from_pairs(&[("VALUE", "perhaps")]);
+        assert!(!unknown.truthy("VALUE"));
+        assert!(!unknown.falsey("VALUE"));
+    }
+
+    #[test]
+    fn nonempty_no_color_prevents_automatic_tui_selection() {
+        assert_eq!(
+            detect_ui_mode(
+                &Env::from_pairs(&[("NO_COLOR", "anything")]),
+                &caps(),
+                None,
+                false
+            ),
+            UiMode::Cli
+        );
+        assert_eq!(
+            detect_ui_mode(&Env::from_pairs(&[("NO_COLOR", "")]), &caps(), None, false),
+            UiMode::Tui
         );
     }
 }

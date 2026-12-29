@@ -1,0 +1,100 @@
+name: Security
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "23 4 * * 1"
+
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  secret-scan:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Scan changed history for secrets
+        if: github.event_name != 'schedule'
+        uses: trufflesecurity/trufflehog@b2b0a92070f206ab7b5a1105d82a7f2f48d92341 # v3.99.0
+        with:
+          path: ./
+          base: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before || github.event.repository.default_branch }}
+          head: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          extra_args: --results=verified,unknown --exclude-paths=.github/trufflehog-exclude.txt
+      - name: Scan full history for verified secrets
+        if: github.event_name == 'schedule'
+        uses: trufflesecurity/trufflehog@b2b0a92070f206ab7b5a1105d82a7f2f48d92341 # v3.99.0
+        with:
+          path: ./
+          extra_args: --results=verified --exclude-paths=.github/trufflehog-exclude.txt
+
+  workflow-policy:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check action pinning and unsafe triggers
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/check-workflow-policy.py
+          if grep -R -nE '^[[:space:]]*pull_request_target:' .gitea/workflows; then
+            echo "::error::pull_request_target is forbidden for untrusted code. Use pull_request."
+            exit 1
+          fi
+          matches="$(grep -R -nE '^[[:space:]]*uses:[[:space:]]*[^[:space:]@]+@[[:alnum:]_.-]+' .gitea/workflows || true)"
+          if [ -n "$matches" ] && printf '%s\n' "$matches" | grep -Ev '@[0-9a-f]{40}([[:space:]]|$)'; then
+            echo "::error::Every third-party action must be pinned to a full 40-character SHA."
+            exit 1
+          fi
+
+  vuln-scan:
+    runs-on: ubuntu-26.04
+    container:
+      image: casjaysdev/rust:latest
+      options: "--user 0:0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Audit Rust dependencies
+        run: cargo audit
+      - name: Check dependency policy
+        run: cargo deny check licenses advisories bans sources
+
+  image-scan:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Build the production image for scanning
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUILD_EPOCH="$(date -u +%s)"
+          BUILD_DATE="$(date -u -d "@$BUILD_EPOCH" +%Y-%m-%dT%H:%M:%SZ)"
+          COMMIT_ID="$(git rev-parse --short=7 HEAD)"
+          IMAGE="$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]'):security-$COMMIT_ID"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+          docker buildx build --load --provenance=false \
+            --resource memory=8g --resource cpu-quota=200000 \
+            --file docker/Dockerfile \
+            --build-arg PROJECT_ORG="$GITHUB_REPOSITORY_OWNER" \
+            --build-arg PROJECT_NAME="${GITHUB_REPOSITORY##*/}" \
+            --build-arg VERSION=devel \
+            --build-arg COMMIT_ID="$COMMIT_ID" \
+            --build-arg BUILD_EPOCH="$BUILD_EPOCH" \
+            --build-arg BUILD_DATE="$BUILD_DATE" \
+            --tag "$IMAGE" .
+      - name: Scan image for critical and high vulnerabilities
+        shell: bash
+        run: |
+          set -euo pipefail
+          container="${GITHUB_REPOSITORY##*/}-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)"
+          timeout -k 30 3600 docker run --rm --no-healthcheck \
+            --name "$container" --memory=8g --cpus=2 --cpu-shares=256 \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:0.70.0@sha256:be1190afcb28352bfddc4ddeb71470835d16462af68d310f9f4bca710961a41e image --exit-code 1 --severity CRITICAL,HIGH "$IMAGE"

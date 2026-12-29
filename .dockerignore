@@ -6,8 +6,13 @@
 .gitea/
 .gitignore
 .gitattributes
+.gitcommit
+.no_git
+.no_push
+.installed
 
 # local and secret config
+.env*
 .env
 .env.local
 app.env
@@ -40,4 +45,4 @@ Thumbs.db
 
 # docs and meta (not needed in image)
 *.md
-LICENSE*
+!LICENSE.md

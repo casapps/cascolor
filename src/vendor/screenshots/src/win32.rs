@@ -1,7 +1,6 @@
 use crate::image_utils::bgra_to_rgba_image;
 use anyhow::{anyhow, Result};
 use display_info::DisplayInfo;
-use fxhash::hash32;
 use image::RgbaImage;
 use std::{mem, ops::Deref, ptr};
 use widestring::U16CString;
@@ -73,11 +72,17 @@ fn get_monitor_info_exw_from_id(id: u32) -> Result<MONITORINFOEXW> {
             let sz_device_ptr = monitor_info_exw.szDevice.as_ptr();
             let sz_device_string =
                 unsafe { U16CString::from_ptr_str(sz_device_ptr).to_string_lossy() };
-            hash32(sz_device_string.as_bytes()) == id
+            display_hash(sz_device_string.as_bytes()) == id
         })
         .ok_or_else(|| anyhow!("Can't find a display by id {id}"))?;
 
     Ok(*monitor_info_exw)
+}
+
+fn display_hash(value: &[u8]) -> u32 {
+    value.iter().fold(0x811c9dc5, |hash, byte| {
+        (hash ^ u32::from(*byte)).wrapping_mul(0x01000193)
+    })
 }
 
 extern "system" fn monitor_enum_proc(

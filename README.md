@@ -98,7 +98,7 @@ The GUI supports X11 and Wayland on Linux and FreeBSD. Wayland is preferred when
 
 ### Languages and formatting
 
-cascolor ships English, Spanish, French, German, Italian, and Arabic catalogs. It selects the first supported language from `LC_ALL`, `LC_MESSAGES`, and `LANG`, then falls back to English. Dates use the system time zone. Machine-readable timestamps and color values keep stable machine formats.
+cascolor ships English, Spanish, French, German, Italian, and Arabic catalogs. It selects the first supported language from `LC_ALL`, `LC_MESSAGES`, and `LANG`, then falls back to English. Command help and usage errors use the selected language. Dates use the system time zone. Machine-readable timestamps and color values keep stable machine formats.
 
 ## Configuration
 

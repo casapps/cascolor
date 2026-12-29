@@ -23,7 +23,7 @@ keywords = [
     "displayinfo",
     "display-info",
 ]
-license-file = "LICENSE"
+license = "Apache-2.0"
 repository = "https://github.com/nashaofu/display-info.git"
 
 [dependencies.anyhow]
@@ -38,13 +38,11 @@ version = "1.3"
 features = ["randr", "dl"]
 
 [target."cfg(target_os = \"freebsd\")".dependencies.libwayshot]
-version = "0.2"
+version = "0.10"
+default-features = false
 
 [target."cfg(target_os = \"macos\")".dependencies.core-graphics]
 version = "0.23"
-
-[target."cfg(target_os = \"windows\")".dependencies.fxhash]
-version = "0.2"
 
 [target."cfg(target_os = \"windows\")".dependencies.widestring]
 version = "1.0"

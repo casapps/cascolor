@@ -6,7 +6,8 @@ use dbus::{
     message::{MatchRule, SignalArgs},
 };
 use image::RgbaImage;
-use libwayshot::{CaptureRegion, WayshotConnection};
+use libwayshot::region::{Position, Region};
+use libwayshot::{LogicalRegion, Size, WayshotConnection};
 use percent_encoding::percent_decode;
 use std::{
     collections::HashMap,
@@ -173,15 +174,24 @@ fn wlr_screenshot(
     height: i32,
 ) -> Result<RgbaImage> {
     let wayshot_connection = WayshotConnection::new()?;
-    let capture_region = CaptureRegion {
-        x_coordinate,
-        y_coordinate,
-        width,
-        height,
+    let capture_region = LogicalRegion {
+        inner: Region {
+            position: Position {
+                x: x_coordinate,
+                y: y_coordinate,
+            },
+            size: Size {
+                width: u32::try_from(width)?,
+                height: u32::try_from(height)?,
+            },
+        },
     };
-    let rgba_image = wayshot_connection.screenshot(capture_region, false)?;
-
-    Ok(rgba_image)
+    let rgba_image = wayshot_connection
+        .screenshot(capture_region, false)?
+        .to_rgba8();
+    let (width, height) = rgba_image.dimensions();
+    RgbaImage::from_raw(width, height, rgba_image.into_raw())
+        .ok_or_else(|| anyhow!("could not convert Wayland capture to an RGBA image"))
 }
 
 pub fn wayland_screenshot(x: i32, y: i32, width: i32, height: i32) -> Result<RgbaImage> {

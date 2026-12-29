@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Check that the committed third-party license block matches cargo-about."""
+
+import difflib
+import pathlib
+import subprocess
+import sys
+
+
+MARKER = b"<!-- GENERATED: third-party crate attributions -->"
+
+
+def normalize(data):
+    text = data.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+    return "\n".join(line.rstrip(" \t") for line in text.split("\n")).rstrip("\n") + "\n"
+
+
+def generated_region(data):
+    lines = data.splitlines(keepends=True)
+    matches = [index for index, line in enumerate(lines) if line.strip() == MARKER]
+    if len(matches) != 1:
+        raise ValueError("LICENSE.md must contain exactly one generated attribution marker")
+    return b"".join(lines[matches[0] :])
+
+
+def check(root):
+    root = pathlib.Path(root)
+    result = subprocess.run(
+        ["cargo", "about", "generate", "--all-features", "about.hbs"],
+        cwd=root,
+        check=True,
+        stdout=subprocess.PIPE,
+    )
+    committed = normalize(generated_region((root / "LICENSE.md").read_bytes()))
+    generated = normalize(result.stdout)
+    if committed == generated:
+        print("Generated license attributions match LICENSE.md")
+        return 0
+    diff = difflib.unified_diff(
+        committed.splitlines(), generated.splitlines(),
+        fromfile="LICENSE.md generated region", tofile="cargo-about output", lineterm="",
+    )
+    print("\n".join(diff), file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(check(pathlib.Path(__file__).resolve().parents[1]))
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        print(f"license drift check failed: {error}", file=sys.stderr)
+        raise SystemExit(1)

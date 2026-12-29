@@ -4,7 +4,6 @@ mod ui;
 pub use app::TuiApp;
 
 use crossterm::{
-    event::{DisableMouseCapture, EnableMouseCapture},
     execute,
     terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
 };
@@ -24,9 +23,21 @@ pub enum TuiError {
 impl fmt::Display for TuiError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            TuiError::IoError(e) => write!(f, "IO error: {}", e),
-            TuiError::TerminalError(msg) => write!(f, "Terminal error: {}", msg),
-            TuiError::AppError(msg) => write!(f, "Application error: {}", msg),
+            TuiError::IoError(error) => write!(
+                f,
+                "{}",
+                crate::i18n::render("errors.tui_io", &[("error", &error.to_string())])
+            ),
+            TuiError::TerminalError(message) => write!(
+                f,
+                "{}",
+                crate::i18n::render("errors.tui_terminal", &[("error", message)])
+            ),
+            TuiError::AppError(message) => write!(
+                f,
+                "{}",
+                crate::i18n::render("errors.tui_application", &[("error", message)])
+            ),
         }
     }
 }
@@ -43,7 +54,7 @@ pub fn run(config: Config) -> Result<(), TuiError> {
     // Setup terminal
     enable_raw_mode()?;
     let mut stdout = io::stdout();
-    execute!(stdout, EnterAlternateScreen, EnableMouseCapture)?;
+    execute!(stdout, EnterAlternateScreen)?;
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
 
@@ -63,11 +74,7 @@ pub fn run(config: Config) -> Result<(), TuiError> {
 
 fn cleanup_terminal(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> Result<(), TuiError> {
     disable_raw_mode()?;
-    execute!(
-        terminal.backend_mut(),
-        LeaveAlternateScreen,
-        DisableMouseCapture
-    )?;
+    execute!(terminal.backend_mut(), LeaveAlternateScreen)?;
     terminal.show_cursor()?;
     Ok(())
 }
