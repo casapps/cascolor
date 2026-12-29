@@ -5,7 +5,7 @@ Updated: 2026-12-29
 ## Open findings
 
 - [ ] GUI forwarding: the host-forwarded X11 attempt fails to connect, and the host has no Wayland socket. Virtual Xvfb and headless Weston smokes passed for the GUI executable; current `Dockerfile.dev` builds for both Linux architectures.
-- [ ] Completion: implementation and local gates pass on `main`; the latest checker change still needs a commit, push, and provider CI run.
+- [ ] Completion: pushed commit `b0c2152` passed local gates, Security, and Docker publish, but CI build failed because the container's Git rejected checkout ownership. `.github/workflows/ci.yml` now scopes `safe.directory` to the version lookup; this follow-up still needs a commit, push, and green provider CI.
 
 ## Verified checks
 
