@@ -2,7 +2,7 @@
 
 The root Makefile runs Cargo only inside `casjaysdev/rust:latest`. It places Cargo registry and compiler caches, binaries, and release artifacts in the project-scoped temporary directory `${TMPDIR:-$HOME/.local/tmp}/casapps/cascolor/`. Build and test containers are named `cascolor-XXXXXXXX`, have resource and time limits, and remove themselves at exit.
 
-The production image is built locally with `make docker`. Its Linux binary enables the separate GUI feature and includes the runtime display libraries needed by the GUI's dynamically loaded X11 and Wayland backends. Compose files in this directory are for human use. The test compose file is provided for the project test scripts.
+The production image is built locally with `make docker`. It contains the default statically linked CLI/TUI artifact in a minimal Alpine runtime. Compose files in this directory are for human use. The test compose file is provided for the project test scripts.
 
 ## CLI container
 
@@ -17,30 +17,34 @@ The `app` service runs `--help` by default. Compose services use non-interactive
 
 ## X11 forwarding
 
-Set the local image, target user and group IDs, display, and Xauthority file for the current session. Grant X access only to the current local user, start the GUI service, and revoke the grant when it exits:
+The GUI is provided by the debug development image. Set its build metadata and target user and group IDs, then grant X access only to the current local user, start the GUI service, and revoke the grant when it exits:
 
 ```sh
-PROJECT_IMAGE=casapps/cascolor:latest
+PROJECT_ORG=casapps
+PROJECT_NAME=cascolor
+BUILD_EPOCH="$(date -u +%s)"
 APP_UID="$(id -u)"
 APP_GID="$(id -g)"
-export PROJECT_IMAGE APP_UID APP_GID DISPLAY XAUTHORITY
+export PROJECT_ORG PROJECT_NAME BUILD_EPOCH APP_UID APP_GID DISPLAY XAUTHORITY
 xhost +SI:localuser:"$(id -un)"
 trap 'xhost -SI:localuser:"$(id -un)"' EXIT INT TERM
-docker compose -f docker/docker-compose.yml --profile x11 run --rm gui-x11
+docker compose -f docker/docker-compose.dev.yml --profile x11 run --build --rm gui-x11
 ```
 
 The service mounts `/tmp/.X11-unix` read/write and the selected Xauthority file read-only. Never use unrestricted `xhost +`.
 
 ## Wayland forwarding
 
-Set the local image, target user and group IDs, runtime directory, and Wayland socket, then run:
+Set the target user and group IDs, runtime directory, and Wayland socket, then run:
 
 ```sh
-PROJECT_IMAGE=casapps/cascolor:latest
+PROJECT_ORG=casapps
+PROJECT_NAME=cascolor
+BUILD_EPOCH="$(date -u +%s)"
 APP_UID="$(id -u)"
 APP_GID="$(id -g)"
-export PROJECT_IMAGE APP_UID APP_GID XDG_RUNTIME_DIR WAYLAND_DISPLAY
-docker compose -f docker/docker-compose.yml --profile wayland run --rm gui-wayland
+export PROJECT_ORG PROJECT_NAME BUILD_EPOCH APP_UID APP_GID XDG_RUNTIME_DIR WAYLAND_DISPLAY
+docker compose -f docker/docker-compose.dev.yml --profile wayland run --build --rm gui-wayland
 ```
 
 The service mounts only the selected compositor socket at `/tmp/xdg/$WAYLAND_DISPLAY` and sets `XDG_RUNTIME_DIR=/tmp/xdg`.

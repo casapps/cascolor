@@ -68,7 +68,7 @@ The binary distribution is GPL-3.0-or-later; source files are MIT licensed. See 
 
 ## Docker
 
-Docker is required for development toolchains. You can also build the production image locally with `make docker` and use the Compose services for CLI, X11, or Wayland sessions. See [docker/README.md](docker/README.md) for socket forwarding and scoped X11 access.
+Docker is required for development toolchains. You can also build the production image locally with `make docker` for the CLI/TUI, and use the development Compose services for X11 or Wayland GUI sessions. See [docker/README.md](docker/README.md) for socket forwarding and scoped X11 access.
 
 ## Usage
 
