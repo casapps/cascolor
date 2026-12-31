@@ -127,6 +127,7 @@ impl From<cascolor::config::ConfigError> for RunError {
             cascolor::config::ConfigError::InvalidPath => 66,
             cascolor::config::ConfigError::InvalidValue(_)
             | cascolor::config::ConfigError::ParseError(_)
+            | cascolor::config::ConfigError::EditableParseError(_)
             | cascolor::config::ConfigError::SerializeError(_) => 78,
         };
         Self {
@@ -294,7 +295,11 @@ fn run() -> std::result::Result<(), RunError> {
         } else if !args.quiet {
             let plain = args.plain
                 || output_format == "plain"
-                || !color_enabled(color_setting, config.output.color);
+                || !color_enabled(
+                    color_setting,
+                    config.terminal.color,
+                    config.terminal.color_set,
+                );
             print_formats(&color, plain);
         }
         return Ok(());
@@ -324,7 +329,13 @@ fn run() -> std::result::Result<(), RunError> {
         .transpose()?
         .flatten();
     let mut forced = command_mode.or(environment_mode).or(configured_mode);
-    if forced == Some(UiMode::Tui) && !color_enabled(color_setting, config.output.color) {
+    if forced == Some(UiMode::Tui)
+        && !color_enabled(
+            color_setting,
+            config.terminal.color,
+            config.terminal.color_set,
+        )
+    {
         forced = Some(UiMode::Cli);
     }
     let mode = detect_ui_mode(
@@ -335,7 +346,11 @@ fn run() -> std::result::Result<(), RunError> {
             || args.json
             || args.quiet
             || args.format.is_some()
-            || !color_enabled(color_setting, config.output.color),
+            || !color_enabled(
+                color_setting,
+                config.terminal.color,
+                config.terminal.color_set,
+            ),
     );
     match mode {
         UiMode::Gui => {
@@ -402,17 +417,23 @@ fn formats_json(formats: cascolor::color::ColorFormats) -> serde_json::Value {
     })
 }
 
-fn color_enabled(requested: &str, configured: bool) -> bool {
+fn color_enabled(requested: &str, configured: bool, configured_set: bool) -> bool {
     if std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty()) {
         return false;
     }
-    match requested {
-        "off" => false,
-        "on" => true,
-        "auto" if !configured => false,
-        _ if std::env::var("TERM").is_ok_and(|term| term == "dumb") => false,
-        _ => io::stdout().is_terminal(),
+    if requested == "off" {
+        return false;
     }
+    if std::env::var("TERM").is_ok_and(|term| term == "dumb") {
+        return requested == "on";
+    }
+    if requested == "on" {
+        return true;
+    }
+    if configured_set {
+        return configured;
+    }
+    io::stdout().is_terminal()
 }
 
 fn parse_color_mode(value: &str) -> Result<String, String> {

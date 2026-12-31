@@ -65,4 +65,4 @@ Use the root Makefile for the routine gate:
 make test
 ```
 
-It runs formatting, Clippy with warnings denied, all workspace tests, and the documentation build in one bounded toolchain container. Test and coverage output belongs under the project-scoped temporary directory, never in the checkout. GUI checks need a working X11 or Wayland desktop session; see the respective forwarding sections above.
+It runs formatting, Clippy with warnings denied, all workspace tests, and the documentation build in one bounded toolchain container. Test and coverage output belongs under the project-scoped temporary directory, never in the checkout. GUI forwarding sections above describe interactive desktop use. For headless GUI verification, AI.md specifies Xvfb for X11 and Sway with the headless pixman backend for Wayland; both can run in disposable containers without a host desktop.

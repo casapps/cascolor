@@ -1,4 +1,4 @@
-use crate::config::{Config, LogFileConfig};
+use crate::config::Config;
 use flate2::{Compression, write::GzEncoder};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -18,6 +18,8 @@ const EVENT_IDS: &[&str] = &[
     "app.stopped",
     "app.failed",
     "config.loaded",
+    "config.template_reset",
+    "config.boolean_invalid",
     "config.load_failed",
     "config.saved",
     "config.save_failed",
@@ -34,7 +36,9 @@ pub fn initialize(config: &Config) -> io::Result<()> {
     directory.push("cascolor");
     directory.push("logs");
     create_private_dir(&directory)?;
-    for file_config in [&config.log.app, &config.log.error] {
+    let old_directory = directory.join("old");
+    create_private_dir(&old_directory)?;
+    for file_config in [&config.logging.app_log, &config.logging.error_log] {
         let path = directory.join(&file_config.file);
         OpenOptions::new().create(true).append(true).open(&path)?;
         set_private_file(&path)?;
@@ -42,7 +46,7 @@ pub fn initialize(config: &Config) -> io::Result<()> {
     LOGGER
         .set(Logger {
             directory,
-            config: std::sync::RwLock::new(config.log.clone()),
+            config: std::sync::RwLock::new(config.logging.clone()),
         })
         .map_err(|_| io::Error::other("logging was initialized more than once"))
 }
@@ -51,7 +55,7 @@ pub fn reconfigure(config: &Config) {
     if let Some(logger) = LOGGER.get()
         && let Ok(mut current) = logger.config.write()
     {
-        let replacement = config.log.clone();
+        let replacement = config.logging.clone();
         let _ = std::mem::replace(&mut *current, replacement);
     }
 }
@@ -75,9 +79,9 @@ pub fn record(event_id: &str, level: &str, message: &str) {
         return;
     };
     let timestamp = now_seconds();
-    let mut files = vec![(&config.app, config.rotate.as_str())];
+    let mut files = vec![(&config.app_log, config.rotate.as_str())];
     if matches!(level.as_str(), "warn" | "error") {
-        files.push((&config.error, config.rotate.as_str()));
+        files.push((&config.error_log, config.rotate.as_str()));
     }
     for (file_config, default_rotation) in files {
         let path = logger.directory.join(&file_config.file);
@@ -85,15 +89,15 @@ pub fn record(event_id: &str, level: &str, message: &str) {
         if rotate_if_needed(
             &path,
             rotation,
-            config.keep.as_str(),
-            file_config.compress,
+            config.retention.as_str(),
+            config.compress,
             timestamp,
         )
         .is_err()
         {
             continue;
         }
-        if append_record(&path, file_config, timestamp, event_id, &level, message).is_err() {
+        if append_record(&path, timestamp, event_id, &level, message).is_err() {
             continue;
         }
     }
@@ -101,7 +105,6 @@ pub fn record(event_id: &str, level: &str, message: &str) {
 
 fn append_record(
     path: &Path,
-    config: &LogFileConfig,
     timestamp: u64,
     event_id: &str,
     level: &str,
@@ -109,12 +112,7 @@ fn append_record(
 ) -> io::Result<()> {
     let mut file = OpenOptions::new().create(true).append(true).open(path)?;
     set_private_file(path)?;
-    if config.kind == "json" {
-        let row = serde_json::json!({ "timestamp": timestamp, "event_id": event_id, "level": level, "message": message });
-        writeln!(file, "{row}")
-    } else {
-        writeln!(file, "{timestamp} {event_id} {level}: {message}")
-    }
+    writeln!(file, "{timestamp} {event_id} {level}: {message}")
 }
 
 fn rotate_if_needed(
@@ -133,7 +131,8 @@ fn rotate_if_needed(
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs();
-    let rotate = policy.split(',').any(|part| match part {
+    let normalized_policy = policy.to_ascii_lowercase();
+    let rotate = normalized_policy.split(',').any(|part| match part.trim() {
         "daily" => now / 86_400 != modified / 86_400,
         "weekly" => now / 604_800 != modified / 604_800,
         "monthly" => now.saturating_sub(modified) >= 30 * 86_400,
@@ -143,16 +142,27 @@ fn rotate_if_needed(
     if !rotate {
         return Ok(());
     }
-    let rotated = PathBuf::from(format!("{}.{}", path.display(), now));
+    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    let old_directory = parent.join("old");
+    create_private_dir(&old_directory)?;
+    let stem = path
+        .file_name()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "log path has no filename"))?;
+    let mut rotated = old_directory.join(format!("{}.{}", stem.to_string_lossy(), now));
+    let mut collision = 0u32;
+    while rotated.exists() {
+        collision = collision.saturating_add(1);
+        rotated = old_directory.join(format!("{}.{}.{}", stem.to_string_lossy(), now, collision));
+    }
     fs::rename(path, &rotated)?;
-    if keep == "none" {
+    if keep == "0" {
         fs::remove_file(rotated)?;
         return Ok(());
     }
     if compress {
         compress_file(&rotated)?;
     }
-    prune_rotated(path, keep, now)
+    prune_rotated(&old_directory, stem.to_string_lossy().as_ref(), keep, now)
 }
 
 fn compress_file(path: &Path) -> io::Result<()> {
@@ -166,15 +176,9 @@ fn compress_file(path: &Path) -> io::Result<()> {
     fs::remove_file(path)
 }
 
-fn prune_rotated(path: &Path, keep: &str, now: u64) -> io::Result<()> {
-    let Some(parent) = path.parent() else {
-        return Ok(());
-    };
-    let Some(stem) = path.file_name().and_then(|name| name.to_str()) else {
-        return Ok(());
-    };
+fn prune_rotated(directory: &Path, stem: &str, keep: &str, now: u64) -> io::Result<()> {
     let prefix = format!("{stem}.");
-    let mut rotated = fs::read_dir(parent)?
+    let mut rotated = fs::read_dir(directory)?
         .filter_map(Result::ok)
         .filter_map(|entry| {
             let name = entry.file_name();
@@ -189,7 +193,8 @@ fn prune_rotated(path: &Path, keep: &str, now: u64) -> io::Result<()> {
         })
         .collect::<Vec<_>>();
     rotated.sort_by_key(|(timestamp, _)| std::cmp::Reverse(*timestamp));
-    let age_limit = retention_seconds(keep);
+    let keep = keep.to_ascii_lowercase();
+    let age_limit = retention_seconds(&keep);
     let count_limit = keep.parse::<usize>().ok();
     for (index, (timestamp, old_path)) in rotated.into_iter().enumerate() {
         if count_limit.is_some_and(|limit| index >= limit)
@@ -202,22 +207,34 @@ fn prune_rotated(path: &Path, keep: &str, now: u64) -> io::Result<()> {
 }
 
 fn retention_seconds(value: &str) -> Option<u64> {
-    let (count, unit) = value.split_at(value.len().saturating_sub(1));
-    let count = count.parse::<u64>().ok()?;
+    let units = ["mo", "d", "w", "y"];
+    let unit = units.iter().find(|unit| value.ends_with(**unit)).copied()?;
+    let count = value.strip_suffix(unit)?.parse::<u64>().ok()?;
     match unit {
         "d" => Some(count.saturating_mul(86_400)),
         "w" => Some(count.saturating_mul(7 * 86_400)),
-        "m" => Some(count.saturating_mul(30 * 86_400)),
+        "mo" => Some(count.saturating_mul(30 * 86_400)),
+        "y" => Some(count.saturating_mul(365 * 86_400)),
         _ => None,
     }
 }
 
-fn parse_size_limit(value: &str) -> Option<u64> {
-    let (number, multiplier) = if let Some(number) = value.strip_suffix("MB") {
+pub(crate) fn parse_size_limit(value: &str) -> Option<u64> {
+    let value = value.trim().to_ascii_uppercase();
+    let (number, multiplier) = if let Some(number) = value.strip_suffix("KB") {
+        (number, 1024)
+    } else if let Some(number) = value.strip_suffix('K') {
+        (number, 1024)
+    } else if let Some(number) = value.strip_suffix("MB") {
         (number, 1024 * 1024)
-    } else {
-        let number = value.strip_suffix("GB")?;
+    } else if let Some(number) = value.strip_suffix('M') {
+        (number, 1024 * 1024)
+    } else if let Some(number) = value.strip_suffix("GB") {
         (number, 1024 * 1024 * 1024)
+    } else if let Some(number) = value.strip_suffix('G') {
+        (number, 1024 * 1024 * 1024)
+    } else {
+        (value.as_str(), 1024 * 1024)
     };
     number.parse::<u64>().ok()?.checked_mul(multiplier)
 }
@@ -272,7 +289,9 @@ mod tests {
         assert_eq!(parse_size_limit("50MB"), Some(50 * 1024 * 1024));
         assert_eq!(parse_size_limit("1GB"), Some(1024 * 1024 * 1024));
         assert_eq!(parse_size_limit("0MB"), Some(0));
-        assert_eq!(parse_size_limit("50mb"), None);
+        assert_eq!(parse_size_limit("50mb"), Some(50 * 1024 * 1024));
+        assert_eq!(parse_size_limit("80K"), Some(80 * 1024));
+        assert_eq!(parse_size_limit("2"), Some(2 * 1024 * 1024));
     }
 
     #[test]
@@ -287,11 +306,12 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_secs();
-        rotate_if_needed(&path, "daily", "none", false, modified + 86_400)
+        rotate_if_needed(&path, "daily", "0", false, modified + 86_400)
             .expect("daily log rotation should succeed");
         assert!(!path.exists());
+        assert!(directory.path().join("old").is_dir());
         assert_eq!(
-            fs::read_dir(directory.path())
+            fs::read_dir(directory.path().join("old"))
                 .expect("directory should be readable")
                 .count(),
             0
@@ -321,11 +341,12 @@ mod tests {
     #[test]
     fn count_retention_keeps_the_newest_rotated_logs() {
         let directory = tempfile::tempdir().expect("temporary directory should be available");
-        let path = directory.path().join("app.log");
-        fs::write(directory.path().join("app.log.10"), "old").expect("old log should write");
-        fs::write(directory.path().join("app.log.20"), "new").expect("new log should write");
-        prune_rotated(&path, "1", 30).expect("old logs should prune");
-        assert!(!directory.path().join("app.log.10").exists());
-        assert!(directory.path().join("app.log.20").exists());
+        let old = directory.path().join("old");
+        fs::create_dir(&old).expect("old log directory should be created");
+        fs::write(old.join("app.log.10"), "old").expect("old log should write");
+        fs::write(old.join("app.log.20.gz"), "new").expect("new log should write");
+        prune_rotated(&old, "app.log", "1", 30).expect("old logs should prune");
+        assert!(!old.join("app.log.10").exists());
+        assert!(old.join("app.log.20.gz").exists());
     }
 }

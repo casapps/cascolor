@@ -3848,9 +3848,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ## MIT License
 
-- zbus 6.9.0
-- zbus_macros 6.9.0
-- zbus_utils 6.2.0
+- zbus 6.11.1
+- zbus_macros 6.11.1
+- zbus_utils 6.2.2
 
 Copyright (c) 2024 Zeeshan Ali Khan &amp; zbus contributors
 
@@ -3937,7 +3937,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ## MIT License
 
-- zocket 0.2.2
+- zocket 0.3.0
 
 Copyright (c) 2026 Zeeshan Ali Khan &amp; zocket contributors
 
@@ -3966,7 +3966,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ## MIT License
 
-- zruntime 0.2.5
+- zruntime 0.3.1
 
 Copyright (c) 2026 Zeeshan Ali Khan &amp; zruntime contributors
 
@@ -3994,9 +3994,10 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-The broadcast channel (&#x60;src/broadcast.rs&#x60;), its tests (&#x60;src/tests/broadcast.rs&#x60;) and its
-benchmark (&#x60;benches/broadcast.rs&#x60;) come from the async-broadcast crate
-(https://github.com/smol-rs/async-broadcast), under the license above and this notice:
+The broadcast channel (&#x60;src/broadcast/&#x60; and &#x60;src/sync/broadcast.rs&#x60;), its tests
+(&#x60;src/tests/broadcast.rs&#x60;) and its benchmark (&#x60;benches/broadcast.rs&#x60;) come from the
+async-broadcast crate (https://github.com/smol-rs/async-broadcast), under the license above and
+this notice:
 
 Copyright (c) 2020 Yoshua Wuyts, Stjepan Glavina &amp; Zeeshan Ali Khan
 ## MIT License

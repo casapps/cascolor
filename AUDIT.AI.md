@@ -1,19 +1,16 @@
 # Project Audit
 
-Updated: 2026-12-29
+Updated: 2026-12-30
 
 ## Open findings
 
-- [ ] GUI forwarding: the host-forwarded X11 attempt fails to connect, and the host has no Wayland socket. Virtual Xvfb and headless Weston smokes passed for the GUI executable; current `Dockerfile.dev` builds for both Linux architectures.
+None.
 
 ## Verified checks
 
-- [x] `make test DOCKER_TIMEOUT=7200 CARGO_CACHE=/root/.local/tmp/casapps/cascolor/rust/cargo/fresh-repro` passed through the project test/lint gate with freshly downloaded Cargo registry sources; coverage was 64.38% and attribution comparison passed with canonicalized license-group ordering.
+- [x] `make test DOCKER_TIMEOUT=7200` passed through the configured test/lint gate. Formatting, both Clippy configurations, no-default-feature and all-feature tests, docs, dependency audits, 65.51% coverage, and generated license drift checks passed.
 - [x] `make build DOCKER_TIMEOUT=7200` passed.
-- [x] `make release DOCKER_TIMEOUT=7200` produced 14 default and GUI artifacts, an SBOM, release notes, and aggregate checksum manifests; release validation passed.
-- [x] `make docker DOCKER_TIMEOUT=7200` passed; the production image starts through its entrypoint and prints CLI help.
-- [x] Production and development images built for amd64 and arm64; the GUI development image CLI smoke passed.
-- [x] Trivy reported zero CRITICAL/HIGH findings for the production Alpine 3.25 image.
-- [x] Hadolint, ShellCheck, shfmt, `bash -n`, Compose config, `act --list`, actionlint, workflow policy, and `git diff --check` passed. Actionlint ignored only its stale unknown-label diagnostic for the active `ubuntu-26.04` runner.
-- [x] GitHub Docker run `52472564037` passed production and development multi-platform publishes. Earlier CI and Security runs reproduced cargo-about 0.9.3 grouping nondeterminism; the checker now canonicalizes grouping while retaining exact crate/version and license-text comparisons.
-- [x] GitHub CI `52505670214`, Docker `52505670074`, and Security `52505670043` passed on `784680e2d0b1`; the CI release build verified the command-scoped Git ownership fix.
+- [x] `make release DOCKER_TIMEOUT=14400` passed, producing 13 platform binaries (seven non-GUI and six GUI), an SBOM, release notes, and SHA-256 and SHA-512 manifests. Both manifests verified every listed file.
+- [x] `make docker DOCKER_TIMEOUT=7200` passed after including the embedded config template source in the build context. Running the resulting image with `--help` exited successfully.
+- [x] GUI rendered and accepted pointer input under Xvfb/X11 and headless Sway/pixman Wayland. Resize geometry and screenshots were checked; keyboard input changed the theme in the Weston Wayland smoke.
+- [x] Hadolint, ShellCheck, shfmt, `bash -n`, Compose configuration, actionlint, workflow policy, and `git diff --check` passed. Actionlint ignored only the stale unknown-label diagnostic for the active `ubuntu-26.04` runner.

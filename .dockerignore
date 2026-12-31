@@ -43,6 +43,7 @@ docker/volumes/
 .DS_Store
 Thumbs.db
 
-# docs and meta (not needed in image)
+# docs and meta (except the embedded config template version source)
 *.md
+!AI.md
 !LICENSE.md

@@ -58,6 +58,12 @@ fn make_accessible_to_app(path: &std::path::Path) {
     }
 }
 
+#[cfg(unix)]
+fn make_owned_by_app(path: &std::path::Path) {
+    std::os::unix::fs::chown(path, Some(1000), Some(1000))
+        .expect("test config directory should be owned by the app identity");
+}
+
 #[test]
 fn version_flag_prints_version_and_succeeds() {
     let output = run(&["--version"]);
@@ -165,9 +171,14 @@ fn configuration_load_is_logged_with_a_stable_event_id() {
     let directory = tempfile::tempdir().expect("test temp directory should be available");
     let config_directory = directory.path().join("config/casapps/cascolor");
     std::fs::create_dir_all(&config_directory).expect("config directory should be created");
+    let version = include_str!("../AI.md")
+        .lines()
+        .next()
+        .and_then(|line| line.rsplit_once(" - ").map(|(_, version)| version))
+        .expect("specification title should contain its template version");
     std::fs::write(
         config_directory.join("config.toml"),
-        "[log]\nlevel = 'info'\n",
+        format!("template_version = \"{version}\"\n[logging]\nlevel = 'info'\n"),
     )
     .expect("info log level should be written");
     let output = run_in_directory(&["convert", "red"], "en", directory.path());
@@ -181,13 +192,67 @@ fn configuration_load_is_logged_with_a_stable_event_id() {
 }
 
 #[test]
+fn outdated_config_is_backed_up_reset_and_logged_with_both_versions() {
+    let directory = tempfile::tempdir().expect("test temp directory should be available");
+    let config_dir = directory.path().join("config/casapps/cascolor");
+    std::fs::create_dir_all(&config_dir).expect("config directory should be created");
+    make_accessible_to_app(&config_dir);
+    #[cfg(unix)]
+    make_owned_by_app(&config_dir);
+    let path = config_dir.join("config.toml");
+    let specification = include_str!("../AI.md");
+    let template_version = specification
+        .lines()
+        .next()
+        .and_then(|line| line.rsplit_once(" - ").map(|(_, version)| version))
+        .expect("specification title should contain its template version");
+    let reset_cutoff = specification
+        .split_once("reset cutoff `")
+        .and_then(|(_, tail)| tail.split_once('`').map(|(version, _)| version))
+        .expect("specification should contain its reset cutoff");
+    let previous = "template_version = \"0.0.200001010000\"\n[general]\ntheme = \"light\"\n";
+    std::fs::write(&path, previous).expect("outdated config should be written");
+
+    let output = run_in_directory(&["convert", "red"], "en", directory.path());
+    assert!(
+        output.status.success(),
+        "reset failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        std::fs::read_to_string(path.with_extension("toml.bak")).unwrap(),
+        previous
+    );
+    let reset = std::fs::read_to_string(path).expect("reset config should be readable");
+    assert!(reset.contains(&format!("template_version = \"{template_version}\"")));
+    assert!(reset.contains("theme = \"dark\""));
+    let log = std::fs::read_to_string(
+        directory
+            .path()
+            .join("data/casapps/cascolor/logs/error.log"),
+    )
+    .expect("reset warning should be logged");
+    assert!(log.contains("config.template_reset"));
+    assert!(log.contains("0.0.200001010000"));
+    assert!(log.contains(reset_cutoff));
+}
+
+#[test]
 fn invalid_config_uses_configuration_exit_and_stderr() {
     let directory = tempfile::tempdir().expect("test temp directory should be available");
     make_accessible_to_app(directory.path());
     let config_dir = directory.path().join("config/casapps/cascolor");
     std::fs::create_dir_all(&config_dir).expect("config directory should be created");
-    std::fs::write(config_dir.join("config.toml"), "[ui]\nmode = 'desktop'\n")
-        .expect("invalid config should be written");
+    let version = include_str!("../AI.md")
+        .lines()
+        .next()
+        .and_then(|line| line.rsplit_once(" - ").map(|(_, version)| version))
+        .expect("specification title should contain its template version");
+    std::fs::write(
+        config_dir.join("config.toml"),
+        format!("template_version = \"{version}\"\n[ui]\nmode = 'desktop'\n"),
+    )
+    .expect("invalid config should be written");
     let output = Command::new(env!("CARGO_BIN_EXE_cascolor"))
         .arg("convert")
         .arg("red")

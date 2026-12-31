@@ -108,6 +108,7 @@ Example:
 
 ```toml
 color_history = []
+template_version = "0.0.202612301451"
 
 [general]
 theme = "dark"
@@ -117,26 +118,24 @@ history_size = 20
 mode = "auto"
 default_color_format = "hex"
 
-[output]
+[terminal]
 color = true
+emoji = true
 
-[log]
+[logging]
 level = "warn"
 rotate = "weekly,50MB"
-keep = "none"
+retention = "0"
+compress = true
 
-[log.app]
+[logging.app_log]
 file = "app.log"
-type = "text"
-compress = false
 
-[log.error]
+[logging.error_log]
 file = "error.log"
-type = "text"
-compress = false
 ```
 
-`general.theme` accepts `dark`, `light`, or `auto`. `ui.mode` accepts `auto`, `gui`, `tui`, or `cli`. Selection precedence is command-line `--ui`, `CASCOLOR_UI`, the config value, then automatic detection. Log files are stored in the platform's per-user log directory; rotation supports time and size limits with count or age retention. Color input is validated before conversion or storage. The app does not transmit color history or collect telemetry.
+`template_version` records the AI.md specification version. A missing or older value than the reset cutoff causes the config to be backed up as `config.toml.bak` and recreated with defaults; config migrations are not performed. Unknown config keys are removed on load after a backup, with comments preserved. `general.theme` accepts `dark`, `light`, or `auto`. `ui.mode` accepts `auto`, `gui`, `tui`, or `cli`. Selection precedence is command-line `--ui`, `CASCOLOR_UI`, the config value, then automatic detection. Log files are stored in the platform's per-user log directory; rotated files are placed under `old/`, and rotation supports time and size limits with count or age retention. Color input is validated before conversion or storage. The app does not transmit color history or collect telemetry.
 
 ## Development
 
@@ -157,7 +156,7 @@ Run the project quality gate inside Docker:
 make test
 ```
 
-This checks Rust formatting, Clippy, the workspace test suite, and generated API documentation. Release and CI checks also audit dependencies and licenses, verify attribution drift, check target linkage, and build the supported artifacts. GUI smoke testing requires a desktop display; Docker forwarding instructions for X11 and Wayland are in [docker/README.md](docker/README.md).
+This checks Rust formatting, Clippy, the workspace test suite, and generated API documentation. Release and CI checks also audit dependencies and licenses, verify attribution drift, check target linkage, and build the supported artifacts. GUI rendering and input can be smoke-tested without a desktop by using Xvfb for X11 and headless Sway with pixman for Wayland. Docker forwarding instructions for interactive X11 and Wayland sessions are in [docker/README.md](docker/README.md).
 
 ## License
 
