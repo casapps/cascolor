@@ -14,3 +14,4 @@ None.
 - [x] `make docker DOCKER_TIMEOUT=7200` passed after including the embedded config template source in the build context. Running the resulting image with `--help` exited successfully.
 - [x] GUI rendered and accepted pointer input under Xvfb/X11 and headless Sway/pixman Wayland. Resize geometry and screenshots were checked; keyboard input changed the theme in the Weston Wayland smoke.
 - [x] Hadolint, ShellCheck, shfmt, `bash -n`, Compose configuration, actionlint, workflow policy, and `git diff --check` passed. Actionlint ignored only the stale unknown-label diagnostic for the active `ubuntu-26.04` runner.
+- [x] GitHub CI `52879765066`, Docker `52879765075`, and Security `52879765128` passed for commit `c99b67aa772b` on `main`.
