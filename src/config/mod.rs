@@ -1,12 +1,15 @@
 // Configuration management
 
 use serde::{Deserialize, Serialize};
+use std::ffi::OsStr;
 use std::fmt;
 use std::fs;
-use std::io::Write;
-use std::path::PathBuf;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use toml_edit::{DocumentMut, Item, TableLike};
+
+include!(concat!(env!("OUT_DIR"), "/startup_policy.rs"));
 
 static INVALID_BOOLEAN_WARNED: AtomicBool = AtomicBool::new(false);
 
@@ -54,6 +57,14 @@ impl fmt::Display for ConfigError {
 
 impl std::error::Error for ConfigError {}
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResetNotice {
+    pub recorded_version: String,
+    pub reset_cutoff: String,
+    pub reset_performed: bool,
+    pub skipped_paths: Vec<PathBuf>,
+}
+
 impl From<std::io::Error> for ConfigError {
     fn from(e: std::io::Error) -> Self {
         ConfigError::IoError(e)
@@ -74,8 +85,8 @@ impl From<toml::ser::Error> for ConfigError {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
-    #[serde(default = "template_version")]
-    pub template_version: String,
+    #[serde(default)]
+    pub spec_version: Option<String>,
     #[serde(default)]
     pub general: GeneralConfig,
     #[serde(default)]
@@ -91,7 +102,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            template_version: template_version(),
+            spec_version: Some(first_run_spec_version(&crate::runtime::utc_stamp())),
             general: GeneralConfig::default(),
             ui: UiConfig::default(),
             terminal: TerminalConfig::default(),
@@ -288,27 +299,333 @@ fn default_error_log() -> LogFileConfig {
     }
 }
 
-fn template_version() -> String {
-    include_str!("../../AI.md")
-        .lines()
-        .next()
-        .and_then(|line| line.rsplit_once(" - ").map(|(_, version)| version))
-        .unwrap_or("0.0.000000000000")
-        .to_owned()
+fn version_is_older(recorded_version: Option<&str>, cutoff: &str) -> bool {
+    let Some(stamp) = recorded_version else {
+        return true;
+    };
+    stamp.len() != 12 || !stamp.bytes().all(|byte| byte.is_ascii_digit()) || stamp < cutoff
 }
 
-fn reset_cutoff() -> String {
-    let specification = include_str!("../../AI.md");
-    let marker = "reset cutoff `";
-    specification
-        .split_once(marker)
-        .and_then(|(_, tail)| tail.split_once('`').map(|(version, _)| version))
-        .unwrap_or("000000000000")
-        .to_owned()
+fn first_run_spec_version(now: &str) -> String {
+    spec_version_for(
+        CASCOLOR_SPEC_VERSION,
+        AppResetCutoff,
+        DEFAULT_APP_RESET_CUTOFF,
+        AppReset,
+        AppResetFloor,
+        now,
+    )
+    .to_owned()
 }
 
-fn version_stamp(version: &str) -> &str {
-    version.rsplit('.').next().unwrap_or(version)
+fn spec_version_for<'a>(
+    title_version: &'a str,
+    spec_cutoff: &'a str,
+    default_cutoff: &'a str,
+    app_reset: bool,
+    reset_floor: Option<&'a str>,
+    now: &str,
+) -> &'a str {
+    let cutoff = reset_cutoff_in_force(spec_cutoff, default_cutoff, now);
+    [
+        title_version,
+        if app_reset { cutoff } else { title_version },
+        reset_floor.unwrap_or(title_version),
+    ]
+    .into_iter()
+    .max()
+    .unwrap_or(title_version)
+}
+
+fn reset_cutoff_in_force<'a>(spec_cutoff: &'a str, default_cutoff: &'a str, now: &str) -> &'a str {
+    if spec_cutoff > now {
+        default_cutoff
+    } else {
+        spec_cutoff
+    }
+}
+
+struct ResetPolicy<'a> {
+    cutoff: &'a str,
+    stale_record: bool,
+    reset_enabled: bool,
+}
+
+fn reset_policy<'a>(
+    recorded_version: Option<&str>,
+    app_reset: bool,
+    reset_floor: Option<&'a str>,
+    app_reset_cutoff: &'a str,
+    default_cutoff: &'a str,
+) -> ResetPolicy<'a> {
+    let cutoff = if app_reset {
+        app_reset_cutoff
+    } else {
+        reset_floor.unwrap_or(default_cutoff)
+    };
+    ResetPolicy {
+        cutoff,
+        stale_record: version_is_older(recorded_version, cutoff),
+        reset_enabled: app_reset || reset_floor.is_some(),
+    }
+}
+
+fn recorded_spec_version(path: &Path) -> Result<Option<String>, ConfigError> {
+    let metadata = match fs::symlink_metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error.into()),
+    };
+    if !metadata.is_file() {
+        return Ok(None);
+    }
+    let contents = fs::read_to_string(path)?;
+    let Ok(value) = toml::from_str::<toml::Value>(&contents) else {
+        return Ok(None);
+    };
+    Ok(value
+        .get("spec_version")
+        .and_then(toml::Value::as_str)
+        .map(str::to_owned))
+}
+
+fn write_spec_version(path: &Path, version: &str) -> Result<(), ConfigError> {
+    if let Some(parent) = path.parent() {
+        create_private_dir(parent)?;
+    }
+    let mut document = match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.file_type().is_symlink() => {
+            return Err(ConfigError::IoError(io::Error::other(format!(
+                "refusing to replace symbolic-link configuration at {}",
+                path.display()
+            ))));
+        }
+        Ok(metadata) if metadata.is_file() => fs::read_to_string(path)?
+            .parse::<DocumentMut>()
+            .map_err(|error| ConfigError::EditableParseError(error.to_string()))?,
+        Ok(_) => {
+            return Err(ConfigError::IoError(io::Error::other(format!(
+                "configuration path is not a regular file: {}",
+                path.display()
+            ))));
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => DocumentMut::new(),
+        Err(error) => return Err(error.into()),
+    };
+    document["spec_version"] = toml_edit::value(version);
+    write_atomic(path, document.to_string().as_bytes())
+}
+
+struct ApplicationStateDirectories {
+    owned: Vec<PathBuf>,
+    skipped: Vec<PathBuf>,
+    data: PathBuf,
+}
+
+fn application_state_directories() -> Result<ApplicationStateDirectories, ConfigError> {
+    #[cfg(target_os = "macos")]
+    let (data, cache) = {
+        let home = dirs::home_dir().ok_or(ConfigError::InvalidPath)?;
+        (
+            home.join("Library/Application Support/casapps/cascolor/data"),
+            home.join("Library/Caches/casapps/cascolor"),
+        )
+    };
+
+    #[cfg(target_os = "windows")]
+    let (data, cache) = {
+        let local = dirs::data_local_dir().ok_or(ConfigError::InvalidPath)?;
+        (
+            local.join("casapps/cascolor/data"),
+            local.join("casapps/cascolor/cache"),
+        )
+    };
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let (data, cache) = {
+        let mut data = dirs::data_local_dir().ok_or(ConfigError::InvalidPath)?;
+        data.push("casapps/cascolor");
+        let mut cache = dirs::cache_dir().ok_or(ConfigError::InvalidPath)?;
+        cache.push("casapps/cascolor");
+        (data, cache)
+    };
+
+    let directories = application_directories()?;
+    let paths = vec![
+        directories.config,
+        data.clone(),
+        cache,
+        directories.logs,
+        data.join("backups"),
+    ];
+    let home = dirs::home_dir().ok_or(ConfigError::InvalidPath)?;
+    let mut owned = Vec::new();
+    let mut skipped = Vec::new();
+    for path in paths {
+        if path_is_owned_and_safe(&path, &home)? {
+            match fs::symlink_metadata(&path) {
+                Ok(metadata) if metadata.file_type().is_symlink() => {
+                    let target = fs::read_link(&path)?;
+                    skipped.push(if target.is_absolute() {
+                        target
+                    } else {
+                        path.parent().unwrap_or_else(|| Path::new(".")).join(target)
+                    });
+                }
+                Ok(_) => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error.into()),
+            }
+            owned.push(path);
+        } else {
+            skipped.push(path);
+        }
+    }
+    Ok(ApplicationStateDirectories {
+        owned,
+        skipped,
+        data,
+    })
+}
+
+fn path_is_owned_and_safe(path: &Path, home: &Path) -> Result<bool, ConfigError> {
+    if path.components().any(|component| {
+        matches!(
+            component,
+            std::path::Component::ParentDir | std::path::Component::CurDir
+        )
+    }) {
+        return Ok(false);
+    }
+
+    let home_relative = path.strip_prefix(home).ok();
+    let has_application_identity = home_relative.is_some_and(|relative| {
+        let components = relative.components().collect::<Vec<_>>();
+        components.windows(2).any(|pair| {
+            pair[0].as_os_str() == OsStr::new("casapps")
+                && pair[1].as_os_str() == OsStr::new("cascolor")
+        })
+    });
+    let root = if has_application_identity {
+        home.to_path_buf()
+    } else if path.starts_with("/config/cascolor") {
+        PathBuf::from("/config")
+    } else if path.starts_with("/data/cascolor") {
+        PathBuf::from("/data")
+    } else {
+        return Ok(false);
+    };
+
+    let root_metadata = match fs::symlink_metadata(&root) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(true),
+        Err(error) => return Err(error.into()),
+    };
+    if root_metadata.file_type().is_symlink() || !root_metadata.is_dir() {
+        return Ok(false);
+    }
+
+    let relative = path
+        .strip_prefix(&root)
+        .map_err(|_| ConfigError::InvalidPath)?;
+    let components = relative.components().collect::<Vec<_>>();
+    let mut current = root;
+    for (index, component) in components.iter().enumerate() {
+        current.push(component.as_os_str());
+        let metadata = match fs::symlink_metadata(&current) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(true),
+            Err(error) => return Err(error.into()),
+        };
+        if metadata.file_type().is_symlink() {
+            return Ok(index + 1 == components.len());
+        }
+        if index + 1 < components.len() && !metadata.is_dir() {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+struct ApplicationDirectories {
+    config: PathBuf,
+    logs: PathBuf,
+}
+
+fn application_directories() -> Result<ApplicationDirectories, ConfigError> {
+    Ok(ApplicationDirectories {
+        config: config_directory()?,
+        logs: log_directory()?,
+    })
+}
+
+fn clear_application_state(directories: &[PathBuf], config_file: &Path) -> Result<(), ConfigError> {
+    for directory in directories {
+        if directory == config_file {
+            continue;
+        }
+        match fs::symlink_metadata(directory) {
+            Ok(metadata)
+                if metadata.file_type().is_symlink() || metadata.is_dir() || metadata.is_file() => {
+            }
+            Ok(_) => {
+                return Err(ConfigError::IoError(io::Error::other(format!(
+                    "cannot reset application state at {} because it is not a regular file or directory",
+                    directory.display()
+                ))));
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
+
+    for directory in directories {
+        match fs::symlink_metadata(directory) {
+            Ok(metadata) if metadata.file_type().is_symlink() => {
+                fs::remove_file(directory)?;
+            }
+            Ok(metadata) if metadata.is_file() => {
+                fs::remove_file(directory)?;
+                create_private_dir(directory)?;
+            }
+            Ok(metadata) if metadata.is_dir() => clear_directory_contents(directory, config_file)?,
+            Ok(_) => unreachable!("application directory types were checked before reset"),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
+    Ok(())
+}
+
+fn clear_directory_contents(directory: &Path, config_file: &Path) -> Result<(), ConfigError> {
+    for entry in fs::read_dir(directory)? {
+        let entry = entry?;
+        let path = entry.path();
+        if path == config_file {
+            continue;
+        }
+        let name = entry.file_name();
+        let file_type = fs::symlink_metadata(&path)?.file_type();
+        if file_type.is_dir()
+            && ["ssl", "tor", "i2p"]
+                .iter()
+                .any(|kept| name == OsStr::new(kept))
+        {
+            continue;
+        }
+        if name == OsStr::new("audit.log") && file_type.is_file() {
+            continue;
+        }
+        if file_type.is_dir() {
+            clear_directory_contents(&path, config_file)?;
+            if fs::read_dir(&path)?.next().is_none() {
+                fs::remove_dir(&path)?;
+            }
+        } else {
+            fs::remove_file(&path)?;
+        }
+    }
+    Ok(())
 }
 
 fn deserialize_boolean<'de, D>(deserializer: D) -> Result<bool, D::Error>
@@ -438,6 +755,93 @@ impl Config {
         Self::try_load()
     }
 
+    pub fn reset_before_startup() -> Result<Option<ResetNotice>, ConfigError> {
+        let path = Self::config_path()?;
+        let directories = application_state_directories()?;
+        let recorded = recorded_spec_version(&path)?;
+        let runtime_directory = crate::lifecycle::application_runtime_directory()
+            .map_err(|error| ConfigError::IoError(io::Error::other(error.to_string())))?;
+        let pending_marker = runtime_directory.join("reset-pending");
+        let pending = match fs::symlink_metadata(&pending_marker) {
+            Ok(metadata) if metadata.is_file() => true,
+            Ok(_) => {
+                return Err(ConfigError::IoError(io::Error::other(format!(
+                    "reset marker is not a regular file: {}",
+                    pending_marker.display()
+                ))));
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => false,
+            Err(error) => return Err(error.into()),
+        };
+        let first_run = recorded.is_none()
+            && !path.exists()
+            && directory_has_no_entries(&directories.data)?
+            && !pending;
+        let now = crate::runtime::utc_stamp();
+        let ordinary_cutoff = reset_cutoff_in_force(AppResetCutoff, DEFAULT_APP_RESET_CUTOFF, &now);
+        let policy = reset_policy(
+            recorded.as_deref(),
+            AppReset,
+            AppResetFloor,
+            ordinary_cutoff,
+            DEFAULT_APP_RESET_CUTOFF,
+        );
+        if pending && !policy.stale_record {
+            fs::remove_file(&pending_marker)?;
+            return Ok(None);
+        }
+        let stale = !first_run && (pending || policy.stale_record);
+        if !stale {
+            return Ok(None);
+        }
+
+        let reset_performed = policy.reset_enabled;
+        if reset_performed {
+            let config_is_owned = directories
+                .owned
+                .iter()
+                .any(|directory| path.starts_with(directory));
+            if config_is_owned {
+                fs::write(&pending_marker, b"reset pending\n")?;
+                clear_application_state(&directories.owned, &path)?;
+                match fs::symlink_metadata(&path) {
+                    Ok(metadata) if metadata.file_type().is_symlink() || metadata.is_file() => {
+                        fs::remove_file(&path)?;
+                    }
+                    Ok(_) => {
+                        return Err(ConfigError::IoError(io::Error::other(format!(
+                            "cannot remove configuration at {} because it is not a regular file",
+                            path.display()
+                        ))));
+                    }
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                    Err(error) => return Err(error.into()),
+                }
+                Config::default().save_to(&path)?;
+                fs::remove_file(&pending_marker)?;
+            } else {
+                clear_application_state(&directories.owned, &path)?;
+                write_spec_version(
+                    &path,
+                    spec_version_for(
+                        CASCOLOR_SPEC_VERSION,
+                        AppResetCutoff,
+                        DEFAULT_APP_RESET_CUTOFF,
+                        AppReset,
+                        AppResetFloor,
+                        &now,
+                    ),
+                )?;
+            }
+        }
+        Ok(Some(ResetNotice {
+            recorded_version: recorded.unwrap_or_else(|| "missing".to_owned()),
+            reset_cutoff: policy.cutoff.to_owned(),
+            reset_performed,
+            skipped_paths: directories.skipped,
+        }))
+    }
+
     fn try_load() -> Result<Self, ConfigError> {
         let path = Self::config_path()?;
         Self::load_from(&path)
@@ -446,29 +850,11 @@ impl Config {
     fn load_from(path: &std::path::Path) -> Result<Self, ConfigError> {
         if path.exists() {
             let contents = fs::read_to_string(path)?;
-            let parsed: toml::Value = toml::from_str(&contents)?;
-            let recorded_version = parsed
-                .get("template_version")
-                .and_then(toml::Value::as_str)
-                .unwrap_or("missing");
-            let cutoff = reset_cutoff();
-            if recorded_version == "missing" || version_stamp(recorded_version) < cutoff.as_str() {
-                crate::logging::record(
-                    "config.template_reset",
-                    "warn",
-                    &format!(
-                        "configuration template_version={recorded_version}; reset_cutoff={cutoff}"
-                    ),
-                );
-                fs::copy(path, path.with_extension("toml.bak"))?;
-                let config = Self::default();
-                config.save_to(path)?;
-                return Ok(config);
-            }
             let mut document = contents
                 .parse::<DocumentMut>()
                 .map_err(|error| ConfigError::EditableParseError(error.to_string()))?;
-            if remove_unknown_keys(&mut document) {
+            let unknown_keys_removed = remove_unknown_keys(&mut document);
+            if unknown_keys_removed {
                 fs::copy(path, path.with_extension("toml.bak"))?;
                 write_atomic(path, document.to_string().as_bytes())?;
             }
@@ -550,17 +936,71 @@ impl Config {
     }
 
     pub fn config_path() -> Result<PathBuf, ConfigError> {
-        let mut path = dirs::config_dir().ok_or(ConfigError::InvalidPath)?;
-        path.push("casapps");
-        path.push("cascolor");
-        path.push("config.toml");
-        Ok(path)
+        Ok(config_directory()?.join("config.toml"))
     }
 
     pub fn config_path_string() -> String {
         Self::config_path()
             .map(|p| p.display().to_string())
             .unwrap_or_else(|_| "Unknown".to_string())
+    }
+}
+
+fn directory_has_no_entries(path: &Path) -> Result<bool, ConfigError> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_dir() => {
+            return Ok(false);
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(true),
+        Err(error) => return Err(error.into()),
+    }
+    match fs::read_dir(path) {
+        Ok(mut entries) => Ok(entries.next().is_none()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(true),
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn config_directory() -> Result<PathBuf, ConfigError> {
+    #[cfg(target_os = "macos")]
+    {
+        Ok(dirs::home_dir()
+            .ok_or(ConfigError::InvalidPath)?
+            .join("Library/Application Support/casapps/cascolor/config"))
+    }
+    #[cfg(target_os = "windows")]
+    {
+        Ok(dirs::config_dir()
+            .ok_or(ConfigError::InvalidPath)?
+            .join("casapps/cascolor/config"))
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        Ok(dirs::config_dir()
+            .ok_or(ConfigError::InvalidPath)?
+            .join("casapps/cascolor"))
+    }
+}
+
+pub(crate) fn log_directory() -> Result<PathBuf, ConfigError> {
+    #[cfg(target_os = "macos")]
+    {
+        Ok(dirs::home_dir()
+            .ok_or(ConfigError::InvalidPath)?
+            .join("Library/Logs/casapps/cascolor"))
+    }
+    #[cfg(target_os = "windows")]
+    {
+        Ok(dirs::data_local_dir()
+            .ok_or(ConfigError::InvalidPath)?
+            .join("casapps/cascolor/logs"))
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        Ok(dirs::state_dir()
+            .ok_or(ConfigError::InvalidPath)?
+            .join("casapps/cascolor/logs"))
     }
 }
 
@@ -579,7 +1019,7 @@ fn remove_unknown_keys(document: &mut DocumentMut) -> bool {
     let mut changed = remove_unlisted(
         document.as_table_mut(),
         &[
-            "template_version",
+            "spec_version",
             "general",
             "ui",
             "terminal",
@@ -724,8 +1164,8 @@ mod tests {
         let directory = tempfile::tempdir().expect("temporary directory should be available");
         let path = directory.path().join("config.toml");
         let previous = format!(
-            "# Keep this note\ntemplate_version = {:?}\nunknown_root = true\n[general]\ntheme = 'light'\nhistory_size = 8\nunknown_nested = 'remove'\n[logging]\nlevel = 'info'\nunknown_log = 'remove'\n",
-            template_version()
+            "# Keep this note\nspec_version = {:?}\nunknown_root = true\n[general]\ntheme = 'light'\nhistory_size = 8\nunknown_nested = 'remove'\n[logging]\nlevel = 'info'\nunknown_log = 'remove'\n",
+            CASCOLOR_SPEC_VERSION
         );
         fs::write(&path, &previous).expect("test config should write");
 
@@ -746,8 +1186,8 @@ mod tests {
     #[test]
     fn boolean_settings_use_the_shared_truthy_falsey_words() {
         let config: Config = toml::from_str(&format!(
-            "template_version = {:?}\n[terminal]\ncolor = 'yeah'\nemoji = 'nope'\n[logging]\ncompress = 'nay'\n",
-            template_version()
+            "spec_version = {:?}\n[terminal]\ncolor = 'yeah'\nemoji = 'nope'\n[logging]\ncompress = 'nay'\n",
+            CASCOLOR_SPEC_VERSION
         ))
         .expect("recognized boolean words should deserialize");
         assert!(config.terminal.color);
@@ -757,22 +1197,106 @@ mod tests {
     }
 
     #[test]
-    fn missing_template_version_resets_config_and_keeps_exact_backup() {
+    fn existing_install_without_spec_version_keeps_it_missing_until_reset() {
         let directory = tempfile::tempdir().expect("temporary directory should be available");
         let path = directory.path().join("config.toml");
         let previous = "[general]\ntheme = 'light'\n";
         fs::write(&path, previous).expect("old config should write");
 
-        let config = Config::load_from(&path).expect("old config should reset");
-        assert_eq!(config.general.theme, ThemeMode::Dark);
+        let config = Config::load_from(&path).expect("existing preferences should load");
+        assert_eq!(config.general.theme, ThemeMode::Light);
+        assert_eq!(config.spec_version, None);
+        assert!(!path.with_extension("toml.bak").exists());
+        let updated = fs::read_to_string(path).expect("updated config should be readable");
+        assert_eq!(updated, previous);
+    }
+
+    #[test]
+    fn future_reset_cutoff_is_ignored_until_its_utc_minute() {
         assert_eq!(
-            fs::read_to_string(path.with_extension("toml.bak")).unwrap(),
-            previous
+            reset_cutoff_in_force("202701010000", "202612311211", "202612311725"),
+            "202612311211"
         );
         assert_eq!(
-            Config::load_from(&path).unwrap().template_version,
-            template_version()
+            reset_cutoff_in_force("202701010000", "202612311211", "202701010000"),
+            "202701010000"
         );
+        assert_eq!(
+            spec_version_for(
+                "202612311212",
+                "202701010000",
+                "202612311211",
+                true,
+                None,
+                "202612311725"
+            ),
+            "202612311212"
+        );
+        assert_eq!(
+            spec_version_for(
+                "202612311212",
+                "202701010000",
+                "202612311211",
+                false,
+                Some("202612311300"),
+                "202612311725"
+            ),
+            "202612311300"
+        );
+        assert_eq!(
+            spec_version_for(
+                "202612311212",
+                "202701010000",
+                "202612311211",
+                true,
+                None,
+                "202701010000"
+            ),
+            "202701010000"
+        );
+        assert_eq!(
+            spec_version_for(
+                "202612311212",
+                "202701010000",
+                "202612311211",
+                false,
+                None,
+                "202701010000"
+            ),
+            "202612311212"
+        );
+    }
+
+    #[test]
+    fn reset_floor_resets_missing_and_older_records_but_keeps_current_records() {
+        let floor = "202612311300";
+        let current_cutoff = "202612311725";
+        let missing = reset_policy(None, false, Some(floor), current_cutoff, "202612311211");
+        assert_eq!(missing.cutoff, floor);
+        assert!(missing.stale_record && missing.reset_enabled);
+
+        let older = reset_policy(
+            Some("202612311259"),
+            false,
+            Some(floor),
+            current_cutoff,
+            "202612311211",
+        );
+        assert_eq!(older.cutoff, floor);
+        assert!(older.stale_record && older.reset_enabled);
+
+        for version in [floor, "202701010000"] {
+            let current = reset_policy(
+                Some(version),
+                false,
+                Some(floor),
+                current_cutoff,
+                "202612311211",
+            );
+            assert_eq!(current.cutoff, floor);
+            assert!(!current.stale_record);
+            assert!(current.reset_enabled);
+        }
     }
 
     #[test]
@@ -800,8 +1324,8 @@ mod tests {
         fs::write(
             &path,
             format!(
-                "template_version = {:?}\n[ui]\nmode = 'desktop'\n",
-                template_version()
+                "spec_version = {:?}\n[ui]\nmode = 'desktop'\n",
+                CASCOLOR_SPEC_VERSION
             ),
         )
         .expect("test config should write");

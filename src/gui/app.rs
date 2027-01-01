@@ -1,7 +1,7 @@
 use crate::color::{CasColor, ColorFormat};
 use crate::config::{Config, ThemeMode};
 use crate::theme::{Color, Theme};
-use eframe::egui;
+use egui;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::Duration;
 
@@ -180,9 +180,9 @@ impl ColorPickerApp {
         painter.circle_stroke(
             marker,
             8.0,
-            egui::Stroke::new(3.0, egui_color(self.resolved_theme().fg_on_accent)),
+            egui::Stroke::new(3.0_f32, egui_color(self.resolved_theme().fg_on_accent)),
         );
-        painter.circle_stroke(marker, 10.0, egui::Stroke::new(1.5, accent));
+        painter.circle_stroke(marker, 10.0, egui::Stroke::new(1.5_f32, accent));
     }
 
     fn show_format(&mut self, ui: &mut egui::Ui, format: ColorFormat) {
@@ -201,8 +201,8 @@ fn egui_color(color: Color) -> egui::Color32 {
     egui::Color32::from_rgb(color.red, color.green, color.blue)
 }
 
-impl eframe::App for ColorPickerApp {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+impl ColorPickerApp {
+    pub fn ui(&mut self, ui: &mut egui::Ui) {
         let context = ui.ctx().clone();
         if crate::lifecycle::shutdown_requested() {
             context.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -218,7 +218,7 @@ impl eframe::App for ColorPickerApp {
         let border = egui_color(theme.border);
         egui::CentralPanel::default()
             .frame(egui::Frame::default().fill(window_bg).inner_margin(24.0))
-            .show(ui, |ui| {
+            .show_inside(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.heading("cascolor");
                     if ui.button(crate::i18n::text("common.about")).clicked() {
@@ -288,7 +288,7 @@ impl eframe::App for ColorPickerApp {
                 let (r, g, b) = self.current_color.to_rgb();
                 let preview = egui::Frame::default()
                     .fill(egui::Color32::from_rgb(r, g, b))
-                    .stroke(egui::Stroke::new(1.0, border))
+                    .stroke(egui::Stroke::new(1.0_f32, border))
                     .corner_radius(12.0)
                     .inner_margin(16.0);
                 preview.show(ui, |ui| {
@@ -445,6 +445,13 @@ impl eframe::App for ColorPickerApp {
             });
         self.show_screen_capture(&context);
         self.show_about(&context);
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+impl eframe::App for ColorPickerApp {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        ColorPickerApp::ui(self, ui);
     }
 }
 

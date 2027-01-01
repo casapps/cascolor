@@ -1,14 +1,74 @@
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::{fs::File, path::PathBuf};
 
 use anyhow::{Result, anyhow};
 
 static SHUTDOWN_REQUESTED: AtomicBool = AtomicBool::new(false);
+
+pub fn run_startup_steps<Reset, Config, Error>(
+    reset: impl FnOnce() -> Result<Reset, Error>,
+    initialize_logging: impl FnOnce(),
+    record_reset: impl FnOnce(&Reset),
+    load_config: impl FnOnce() -> Result<Config, Error>,
+) -> Result<(Reset, Config), Error> {
+    let reset = reset()?;
+    initialize_logging();
+    record_reset(&reset);
+    let config = load_config()?;
+    Ok((reset, config))
+}
 
 pub fn install_signal_handler() -> Result<()> {
     ctrlc::set_handler(|| {
         SHUTDOWN_REQUESTED.store(true, Ordering::Release);
     })
     .map_err(|error| anyhow!("could not install interrupt handler: {error}"))
+}
+
+pub fn application_runtime_directory() -> Result<PathBuf> {
+    let runtime_root = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .or_else(dirs::runtime_dir)
+        .or_else(|| dirs::home_dir().map(|home| home.join(".local/state")))
+        .ok_or_else(|| anyhow!("could not resolve an application runtime directory"))?;
+    let directory = runtime_root.join("casapps/cascolor");
+    match std::fs::symlink_metadata(&directory) {
+        Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_dir() => {
+            return Err(anyhow!(
+                "application runtime path is not a regular directory: {}",
+                directory.display()
+            ));
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            std::fs::create_dir_all(&directory)
+                .map_err(|error| anyhow!("could not create runtime directory: {error}"))?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700))
+                    .map_err(|error| anyhow!("could not secure runtime directory: {error}"))?;
+            }
+        }
+        Err(error) => {
+            return Err(anyhow!("could not inspect runtime directory: {error}"));
+        }
+    }
+    Ok(directory)
+}
+
+pub fn acquire_instance_lock() -> Result<File> {
+    let path = application_runtime_directory()?.join("instance.lock");
+    let file = File::options()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(path)
+        .map_err(|error| anyhow!("could not open application instance lock: {error}"))?;
+    file.try_lock()
+        .map_err(|error| anyhow!("another cascolor instance is already running: {error}"))?;
+    Ok(file)
 }
 
 pub fn shutdown_requested() -> bool {
@@ -78,11 +138,34 @@ pub fn drop_container_privileges() -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::SHUTDOWN_REQUESTED;
+    use super::{SHUTDOWN_REQUESTED, run_startup_steps};
+    use std::cell::RefCell;
     use std::sync::atomic::Ordering;
 
     #[test]
     fn shutdown_flag_starts_clear() {
         assert!(!SHUTDOWN_REQUESTED.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn startup_runs_step_zero_before_logging_and_config_loading() {
+        let steps = RefCell::new(Vec::new());
+        let result = run_startup_steps(
+            || {
+                steps.borrow_mut().push("reset");
+                Ok::<_, ()>(())
+            },
+            || steps.borrow_mut().push("logging"),
+            |_| steps.borrow_mut().push("reset_warning"),
+            || {
+                steps.borrow_mut().push("config");
+                Ok::<_, ()>(())
+            },
+        );
+        assert!(result.is_ok());
+        assert_eq!(
+            *steps.borrow(),
+            ["reset", "logging", "reset_warning", "config"]
+        );
     }
 }

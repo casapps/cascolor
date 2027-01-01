@@ -1,6 +1,7 @@
 use anyhow::{Result, anyhow};
 use clap::{ArgAction, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 use clap_complete::{Shell, generate};
+use std::cell::Cell;
 use std::io::{self, IsTerminal, Write};
 use std::process::ExitCode;
 
@@ -236,18 +237,71 @@ fn run() -> std::result::Result<(), RunError> {
         message: error.to_string(),
         code: 77,
     })?;
+    let _instance_lock =
+        cascolor::lifecycle::acquire_instance_lock().map_err(|error| RunError {
+            message: error.to_string(),
+            code: 75,
+        })?;
     cascolor::lifecycle::install_signal_handler().map_err(|error| RunError {
         message: error.to_string(),
         code: 69,
     })?;
 
-    if let Err(error) = cascolor::logging::initialize(&Config::default()) {
-        eprintln!(
-            "cascolor: {}",
-            cascolor::i18n::render("cli.warning_log", &[("error", &error.to_string())])
-        );
-    }
-    let mut config = Config::load().map_err(RunError::from)?;
+    let logger_ready = Cell::new(false);
+    let (_reset_notice, mut config) = cascolor::lifecycle::run_startup_steps(
+        Config::reset_before_startup,
+        || match cascolor::logging::initialize(&Config::default()) {
+            Ok(()) => logger_ready.set(true),
+            Err(error) => eprintln!(
+                "cascolor: {}",
+                cascolor::i18n::render("cli.warning_log", &[("error", &error.to_string())])
+            ),
+        },
+        |notice| {
+            if let Some(notice) = notice {
+                let message = if notice.reset_performed {
+                    format!(
+                        "application state reset; spec_version={}; reset_cutoff={}; skipped_paths={}",
+                        notice.recorded_version,
+                        notice.reset_cutoff,
+                        notice
+                            .skipped_paths
+                            .iter()
+                            .map(|path| path.display().to_string())
+                            .collect::<Vec<_>>()
+                            .join(",")
+                    )
+                } else {
+                    format!(
+                        "install is older than the reset cutoff and app_reset is not set; spec_version={}; reset_cutoff={}; skipped_paths={}",
+                        notice.recorded_version,
+                        notice.reset_cutoff,
+                        notice
+                            .skipped_paths
+                            .iter()
+                            .map(|path| path.display().to_string())
+                            .collect::<Vec<_>>()
+                            .join(",")
+                    )
+                };
+                if logger_ready.get() {
+                    cascolor::logging::record("config.reset", "warn", &message);
+                } else {
+                    eprintln!("cascolor: WARN config.reset: {message}");
+                }
+            }
+        },
+        Config::load,
+    )
+    .map_err(RunError::from)?;
+    let recorded_spec_version = config.spec_version.clone();
+    cascolor::migrations::run(recorded_spec_version.as_deref(), |version| {
+        config.spec_version = Some(version.to_owned());
+        config
+            .save()
+            .map_err(|error| io::Error::other(error.to_string()))
+    })
+    .map_err(RunError::general)?;
     cascolor::logging::reconfigure(&config);
     cascolor::logging::record("config.loaded", "info", "configuration loaded");
     cascolor::logging::record("app.started", "info", "application started");
@@ -354,21 +408,28 @@ fn run() -> std::result::Result<(), RunError> {
     );
     match mode {
         UiMode::Gui => {
-            #[cfg(feature = "gui")]
+            #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
             {
                 cascolor::gui::run(config).map_err(|error| {
-                    let code = if error.downcast_ref::<io::Error>().is_some() {
+                    let unavailable = error.to_string() == "gui_unavailable";
+                    let code = if unavailable {
+                        69
+                    } else if error.downcast_ref::<io::Error>().is_some() {
                         74
                     } else {
                         1
                     };
                     RunError {
-                        message: error.to_string(),
+                        message: if unavailable {
+                            cascolor::i18n::text("cli.gui_unavailable").to_owned()
+                        } else {
+                            error.to_string()
+                        },
                         code,
                     }
                 })
             }
-            #[cfg(not(feature = "gui"))]
+            #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
             {
                 let _ = config;
                 Err(RunError {

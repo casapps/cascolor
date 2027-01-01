@@ -48,7 +48,7 @@ pipeline {
                 stage('Test') {
                     steps {
                         script {
-                            docker.image(env.BUILD_IMAGE).inside('--user 0:0') {
+                            docker.image(env.BUILD_IMAGE).inside('--user 0:0 --cap-add SYS_NICE') {
                                 sh '''
                                     set -eu
                                     BUILD_EPOCH="$(date -u +%s)"
@@ -62,6 +62,7 @@ pipeline {
                                     PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p '*_tests.py'
                                     cargo test --workspace --no-default-features --no-fail-fast
                                     cargo test --workspace --all-features --no-fail-fast
+                                    bash scripts/gui-smoke-inner.sh
                                     cargo doc --workspace --no-deps
                                     cargo tarpaulin --engine Llvm --workspace --all-features \\
                                       --exclude-files 'src/gui/**' 'src/vendor/**' \\
@@ -214,44 +215,7 @@ pipeline {
                                 *windows*)
                                   imports="$(llvm23-objdump -p "$binary" | awk '/DLL Name:/ {print tolower($3)}')"
                                   for dependency in $imports; do
-                                    case "$dependency" in kernel32.dll|advapi32.dll|bcrypt.dll|bcryptprimitives.dll|ntdll.dll|user32.dll|gdi32.dll|shell32.dll|ole32.dll|oleaut32.dll|combase.dll|rpcrt4.dll|ws2_32.dll|ucrtbase.dll|msvcrt.dll|winmm.dll|version.dll|shcore.dll|dwmapi.dll|imm32.dll|opengl32.dll|uxtheme.dll|api-ms-win-*.dll|ext-ms-win-*.dll) ;; *) echo "Unexpected Windows dependency: $dependency" >&2; exit 1 ;; esac
-                                  done
-                                  ;;
-                              esac
-                              cp "$binary" "$release_dir/$output"
-                            done
-                            for target in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-pc-windows-gnu aarch64-pc-windows-gnullvm x86_64-apple-darwin aarch64-apple-darwin; do
-                              case "$target" in
-                                x86_64-pc-windows-gnu) cargo build --release --features gui --target "$target" ;;
-                                *) cargo zigbuild --release --features gui --target "$target" ;;
-                              esac
-                              case "$target" in
-                                x86_64-unknown-linux-gnu) output="$PROJECT_NAME-gui-linux-amd64" ;;
-                                aarch64-unknown-linux-gnu) output="$PROJECT_NAME-gui-linux-arm64" ;;
-                                x86_64-pc-windows-gnu) output="$PROJECT_NAME-gui-windows-amd64.exe" ;;
-                                aarch64-pc-windows-gnullvm) output="$PROJECT_NAME-gui-windows-arm64.exe" ;;
-                                x86_64-apple-darwin) output="$PROJECT_NAME-gui-darwin-amd64" ;;
-                                aarch64-apple-darwin) output="$PROJECT_NAME-gui-darwin-arm64" ;;
-                              esac
-                              binary="$CARGO_TARGET_DIR/$target/release/$PROJECT_NAME"
-                              case "$target" in *windows*) binary="$binary.exe" ;; esac
-                              case "$target" in
-                                *-unknown-linux-gnu)
-                                  dependencies="$(readelf -d "$binary" | sed -n 's/.*Shared library: \\[\\([^]]*\\)\\].*/\\1/p')"
-                                  for dependency in $dependencies; do
-                                    case "$dependency" in libc.so.6|libm.so.6|libdl.so.2|libpthread.so.0|librt.so.1|libgcc_s.so.1|ld-linux-x86-64.so.2|ld-linux-aarch64.so.1) ;; *) echo "Unexpected Linux GUI dependency: $dependency" >&2; exit 1 ;; esac
-                                  done
-                                  ;;
-                                *-apple-darwin)
-                                  dependencies="$(llvm23-otool -L "$binary" | sed -n '2,$s/ (compatibility.*//p')"
-                                  for dependency in $dependencies; do
-                                    case "$dependency" in /System/Library/*|/usr/lib/*) ;; *) echo "Unexpected macOS GUI dependency: $dependency" >&2; exit 1 ;; esac
-                                  done
-                                  ;;
-                                *windows*)
-                                  imports="$(llvm23-objdump -p "$binary" | awk '/DLL Name:/ {print tolower($3)}')"
-                                  for dependency in $imports; do
-                                    case "$dependency" in kernel32.dll|advapi32.dll|bcrypt.dll|bcryptprimitives.dll|ntdll.dll|user32.dll|gdi32.dll|shell32.dll|ole32.dll|oleaut32.dll|combase.dll|rpcrt4.dll|ws2_32.dll|ucrtbase.dll|msvcrt.dll|winmm.dll|version.dll|shcore.dll|dwmapi.dll|imm32.dll|opengl32.dll|uxtheme.dll|api-ms-win-*.dll|ext-ms-win-*.dll) ;; *) echo "Unexpected Windows GUI dependency: $dependency" >&2; exit 1 ;; esac
+                                    case "$dependency" in kernel32.dll|advapi32.dll|bcrypt.dll|bcryptprimitives.dll|ntdll.dll|user32.dll|gdi32.dll|shell32.dll|shlwapi.dll|setupapi.dll|ole32.dll|oleaut32.dll|combase.dll|rpcrt4.dll|ws2_32.dll|ucrtbase.dll|msvcrt.dll|winmm.dll|version.dll|shcore.dll|dwmapi.dll|imm32.dll|opengl32.dll|uxtheme.dll|api-ms-win-*.dll|ext-ms-win-*.dll) ;; *) echo "Unexpected Windows dependency: $dependency" >&2; exit 1 ;; esac
                                   done
                                   ;;
                               esac

@@ -1,6 +1,6 @@
 # Project Audit
 
-Updated: 2026-12-30
+Updated: 2027-01-01
 
 ## Open findings
 
@@ -8,10 +8,8 @@ None.
 
 ## Verified checks
 
-- [x] `make test DOCKER_TIMEOUT=7200` passed through the configured test/lint gate. Formatting, both Clippy configurations, no-default-feature and all-feature tests, docs, dependency audits, 65.51% coverage, and generated license drift checks passed.
-- [x] `make build DOCKER_TIMEOUT=7200` passed.
-- [x] `make release DOCKER_TIMEOUT=14400` passed, producing 13 platform binaries (seven non-GUI and six GUI), an SBOM, release notes, and SHA-256 and SHA-512 manifests. Both manifests verified every listed file.
-- [x] `make docker DOCKER_TIMEOUT=7200` passed after including the embedded config template source in the build context. Running the resulting image with `--help` exited successfully.
-- [x] GUI rendered and accepted pointer input under Xvfb/X11 and headless Sway/pixman Wayland. Resize geometry and screenshots were checked; keyboard input changed the theme in the Weston Wayland smoke.
-- [x] Hadolint, ShellCheck, shfmt, `bash -n`, Compose configuration, actionlint, workflow policy, and `git diff --check` passed. Actionlint ignored only the stale unknown-label diagnostic for the active `ubuntu-26.04` runner.
-- [x] GitHub CI `52879765066`, Docker `52879765075`, and Security `52879765128` passed for commit `c99b67aa772b` on `main`.
+- [x] `bash "$HOME/.codex/hooks/test-lint-run.sh" both -- make test DOCKER_TIMEOUT=7200` passed. Formatting, Clippy with and without default features, tests with no and all features, GUI smoke, documentation, dependency audits, workflow checks, license checks, and 69.08% coverage passed.
+- [x] `make build DOCKER_TIMEOUT=7200` passed in Docker.
+- [x] `make release DOCKER_TIMEOUT=14400 BUILD_EPOCH=1798785488` passed. It produced seven platform binaries, an SBOM, release notes, and SHA-256 and SHA-512 manifests. Both manifests verified all nine listed assets; the manifests exclude themselves.
+- [x] `make docker DOCKER_TIMEOUT=7200` passed. Running `docker run --rm ghcr.io/casapps/cascolor:d3f28e5 --help` exited 0.
+- [x] `git diff --check` passed.

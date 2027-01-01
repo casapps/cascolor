@@ -9,3 +9,9 @@
 - Dates use the system local time zone. Machine-readable timestamps remain
   Unix seconds or RFC 3339 UTC values, according to the output contract.
 - Locale month names and Arabic-Indic digits are supplied by the locale catalog.
+
+## App reset
+
+app_reset: true
+reset_cutoff: 202612311725
+set_by: specification

@@ -28,6 +28,7 @@ TARGETS ?= x86_64-unknown-linux-musl aarch64-unknown-linux-musl x86_64-pc-window
 
 RUST_DOCKER = timeout -k 30 $(DOCKER_TIMEOUT) docker run --rm --no-healthcheck \
 	--name $(PROJECT_NAME)-$$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8) \
+	--cap-add SYS_NICE \
 	--memory=$(DOCKER_MEM) --cpus=$(DOCKER_CPUS) --cpu-shares=$(DOCKER_CPU_SHARES) \
 	-v "$(PWD)":/work -v "$(PROJECT_TMP_DIR)":/project-tmp \
 	-v "$(CARGO_CACHE)/registry":/usr/local/share/cargo/registry \
@@ -35,13 +36,14 @@ RUST_DOCKER = timeout -k 30 $(DOCKER_TIMEOUT) docker run --rm --no-healthcheck \
 	-v "$(SCCACHE_CACHE)":/root/.cache/sccache \
 	-w /work -e CARGO_HOME=/usr/local/share/cargo \
 	-e CARGO_TARGET_DIR=/project-tmp/rust/target -e RUSTC_WRAPPER=sccache \
+	-e GUI_SMOKE_OUTPUT_DIR=$(GUI_SMOKE_OUTPUT_DIR) \
 	-e PROJECT_ORG=$(PROJECT_ORG) -e PROJECT_NAME=$(PROJECT_NAME) \
 	-e CARGO_TARGET_MAX_MB=$(CARGO_TARGET_MAX_MB) \
 	-e VERSION=$(VERSION) -e COMMIT_ID=$(COMMIT_ID) -e BUILD_EPOCH=$(BUILD_EPOCH) \
 	$(PROJECT_IMAGE)
 
 .DEFAULT_GOAL := help
-.PHONY: build release docker test clean help
+.PHONY: build release docker test lint clean help
 
 help:
 	@printf '%s\n' 'Targets:' \
@@ -49,6 +51,7 @@ help:
 		'  release  Release binaries, SBOM, and aggregate checksums to $(RELDIR)' \
 		'  docker   Build the local runtime image without publishing' \
 		'  test     Run formatting, lint, tests, docs, coverage, audit, and license gates' \
+		'  lint     Run formatting, Clippy, ShellCheck, and shfmt checks' \
 		'  clean    Remove this project’s binary and release outputs' \
 		'  help     Show this help'
 
@@ -56,9 +59,13 @@ build:
 	@mkdir -p "$(CARGO_CACHE)/registry" "$(CARGO_CACHE)/git" "$(SCCACHE_CACHE)" "$(CARGO_TARGET)" "$(BINDIR)"
 	$(RUST_DOCKER) sh -c 'set -eu; if [ "$$(du -sm "$$CARGO_TARGET_DIR" | cut -f1)" -ge $(CARGO_TARGET_MAX_MB) ]; then cargo clean; fi; cargo build; cp "$$CARGO_TARGET_DIR/debug/$(PROJECT_NAME)" "/project-tmp/rust/bin/$(PROJECT_NAME)"'
 
-test:
+lint:
+	@mkdir -p "$(CARGO_CACHE)/registry" "$(CARGO_CACHE)/git" "$(SCCACHE_CACHE)" "$(CARGO_TARGET)"
+	$(RUST_DOCKER) sh -c 'set -eu; if [ "$$(du -sm "$$CARGO_TARGET_DIR" | cut -f1)" -ge $(CARGO_TARGET_MAX_MB) ]; then cargo clean; fi; cargo fmt --all --check; cargo clippy --workspace --all-targets --no-default-features -- -D warnings; cargo clippy --workspace --all-targets --all-features -- -D warnings; shellcheck scripts/*.sh; shfmt -d -i 2 -ci scripts/*.sh'
+
+test: lint
 	@mkdir -p "$(CARGO_CACHE)/registry" "$(CARGO_CACHE)/git" "$(SCCACHE_CACHE)" "$(CARGO_TARGET)" "$(PROJECT_TMP_DIR)/runs"
-	$(RUST_DOCKER) sh -c 'set -eu; COVDIR=$$(mktemp -d "/project-tmp/runs/$(INTERNAL_NAME)-XXXXXX"); trap '\''rm -r -- "$$COVDIR"'\'' EXIT; chown 1000:1000 "$$COVDIR"; export TMPDIR="$$COVDIR" APP_UID=1000 APP_GID=1000 PYTHONDONTWRITEBYTECODE=1; if [ "$$(du -sm "$$CARGO_TARGET_DIR" | cut -f1)" -ge $(CARGO_TARGET_MAX_MB) ]; then cargo clean; fi; python3 scripts/check-workflow-policy.py; python3 -m unittest discover -s tests -p '*_tests.py'; cargo fmt --all --check; cargo clippy --workspace --all-targets --no-default-features -- -D warnings; cargo clippy --workspace --all-targets --all-features -- -D warnings; cargo test --workspace --no-default-features --no-fail-fast; cargo test --workspace --all-features --no-fail-fast; cargo doc --workspace --no-deps; cargo audit; cargo deny check licenses advisories bans sources; cargo tarpaulin --engine Llvm --workspace --all-features --exclude-files "src/gui/**" "src/vendor/**" --out Xml --output-dir "$$COVDIR" --fail-under $(COVERAGE_MINIMUM); python3 scripts/check-license-drift.py'
+	$(RUST_DOCKER) sh -c 'set -eu; COVDIR=$$(mktemp -d "/project-tmp/runs/$(INTERNAL_NAME)-XXXXXX"); trap '\''rm -r -- "$$COVDIR"'\'' EXIT; chown 1000:1000 "$$COVDIR"; export TMPDIR="$$COVDIR" APP_UID=1000 APP_GID=1000 PYTHONDONTWRITEBYTECODE=1; if [ "$$(du -sm "$$CARGO_TARGET_DIR" | cut -f1)" -ge $(CARGO_TARGET_MAX_MB) ]; then cargo clean; fi; python3 scripts/check-workflow-policy.py; python3 -m unittest discover -s tests -p '*_tests.py'; cargo test --workspace --no-default-features --no-fail-fast; cargo test --workspace --all-features --no-fail-fast; bash scripts/gui-smoke-inner.sh; cargo doc --workspace --no-deps; cargo audit; cargo deny check licenses advisories bans sources; cargo tarpaulin --engine Llvm --workspace --all-features --exclude-files "src/gui/**" "src/vendor/**" --out Xml --output-dir "$$COVDIR" --fail-under $(COVERAGE_MINIMUM); python3 scripts/check-license-drift.py'
 
 release:
 	@mkdir -p "$(CARGO_CACHE)/registry" "$(CARGO_CACHE)/git" "$(SCCACHE_CACHE)" "$(CARGO_TARGET)" "$(PROJECT_TMP_DIR)/runs"

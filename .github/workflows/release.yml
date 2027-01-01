@@ -160,61 +160,8 @@ jobs:
                 imports="$(llvm23-objdump -p "$binary" | awk '/DLL Name:/ {print tolower($3)}')"
                 while IFS= read -r dependency; do
                   case "$dependency" in
-                    kernel32.dll|advapi32.dll|bcrypt.dll|bcryptprimitives.dll|ntdll.dll|user32.dll|gdi32.dll|shell32.dll|ole32.dll|oleaut32.dll|combase.dll|rpcrt4.dll|ws2_32.dll|ucrtbase.dll|msvcrt.dll|winmm.dll|version.dll|shcore.dll|dwmapi.dll|imm32.dll|opengl32.dll|uxtheme.dll|api-ms-win-*.dll|ext-ms-win-*.dll) ;;
+                    kernel32.dll|advapi32.dll|bcrypt.dll|bcryptprimitives.dll|ntdll.dll|user32.dll|gdi32.dll|shell32.dll|shlwapi.dll|setupapi.dll|ole32.dll|oleaut32.dll|combase.dll|rpcrt4.dll|ws2_32.dll|ucrtbase.dll|msvcrt.dll|winmm.dll|version.dll|shcore.dll|dwmapi.dll|imm32.dll|opengl32.dll|uxtheme.dll|api-ms-win-*.dll|ext-ms-win-*.dll) ;;
                     *) echo "::error::Unexpected Windows dependency: $dependency"; exit 1 ;;
-                  esac
-                done <<< "$imports"
-                ;;
-            esac
-            cp "$binary" "$release_dir/$output"
-          done
-          for target in \
-            x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu \
-            x86_64-pc-windows-gnu aarch64-pc-windows-gnullvm \
-            x86_64-apple-darwin aarch64-apple-darwin; do
-            case "$target" in
-              x86_64-pc-windows-gnu)
-                cargo build --release --features gui --target "$target"
-                ;;
-              *)
-                cargo zigbuild --release --features gui --target "$target"
-                ;;
-            esac
-            case "$target" in
-              x86_64-unknown-linux-gnu) output="$PROJECT_NAME-gui-linux-amd64" ;;
-              aarch64-unknown-linux-gnu) output="$PROJECT_NAME-gui-linux-arm64" ;;
-              x86_64-pc-windows-gnu) output="$PROJECT_NAME-gui-windows-amd64.exe" ;;
-              aarch64-pc-windows-gnullvm) output="$PROJECT_NAME-gui-windows-arm64.exe" ;;
-              x86_64-apple-darwin) output="$PROJECT_NAME-gui-darwin-amd64" ;;
-              aarch64-apple-darwin) output="$PROJECT_NAME-gui-darwin-arm64" ;;
-            esac
-            binary="$CARGO_TARGET_DIR/$target/release/$PROJECT_NAME"
-            case "$target" in *windows*) binary="$binary.exe" ;; esac
-            case "$target" in
-              *-unknown-linux-gnu)
-                dependencies="$(readelf -d "$binary" | sed -n 's/.*Shared library: \[\([^]]*\)\].*/\1/p')"
-                while IFS= read -r dependency; do
-                  case "$dependency" in
-                    libc.so.6|libm.so.6|libdl.so.2|libpthread.so.0|librt.so.1|libgcc_s.so.1|ld-linux-x86-64.so.2|ld-linux-aarch64.so.1) ;;
-                    *) echo "::error::Unexpected Linux GUI dependency: $dependency"; exit 1 ;;
-                  esac
-                done <<< "$dependencies"
-                ;;
-              *-apple-darwin)
-                dependencies="$(llvm23-otool -L "$binary" | sed -n '2,$s/ (compatibility.*//p')"
-                while IFS= read -r dependency; do
-                  case "$dependency" in
-                    /System/Library/*|/usr/lib/*) ;;
-                    *) echo "::error::Unexpected macOS GUI dependency: $dependency"; exit 1 ;;
-                  esac
-                done <<< "$dependencies"
-                ;;
-              *windows*)
-                imports="$(llvm23-objdump -p "$binary" | awk '/DLL Name:/ {print tolower($3)}')"
-                while IFS= read -r dependency; do
-                  case "$dependency" in
-                    kernel32.dll|advapi32.dll|bcrypt.dll|bcryptprimitives.dll|ntdll.dll|user32.dll|gdi32.dll|shell32.dll|ole32.dll|oleaut32.dll|combase.dll|rpcrt4.dll|ws2_32.dll|ucrtbase.dll|msvcrt.dll|winmm.dll|version.dll|shcore.dll|dwmapi.dll|imm32.dll|opengl32.dll|uxtheme.dll|api-ms-win-*.dll|ext-ms-win-*.dll) ;;
-                    *) echo "::error::Unexpected Windows GUI dependency: $dependency"; exit 1 ;;
                   esac
                 done <<< "$imports"
                 ;;

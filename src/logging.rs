@@ -18,9 +18,9 @@ const EVENT_IDS: &[&str] = &[
     "app.stopped",
     "app.failed",
     "config.loaded",
-    "config.template_reset",
     "config.boolean_invalid",
     "config.load_failed",
+    "config.reset",
     "config.saved",
     "config.save_failed",
     "security.permission_denied",
@@ -29,12 +29,8 @@ const EVENT_IDS: &[&str] = &[
 ];
 
 pub fn initialize(config: &Config) -> io::Result<()> {
-    let mut directory = dirs::data_local_dir().ok_or_else(|| {
-        io::Error::new(io::ErrorKind::NotFound, "local data directory unavailable")
-    })?;
-    directory.push("casapps");
-    directory.push("cascolor");
-    directory.push("logs");
+    let directory =
+        crate::config::log_directory().map_err(|error| io::Error::other(error.to_string()))?;
     create_private_dir(&directory)?;
     let old_directory = directory.join("old");
     create_private_dir(&old_directory)?;

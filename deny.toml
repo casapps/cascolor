@@ -38,7 +38,9 @@ allow = [
   "GPL-3.0-only",
   "GPL-3.0-or-later",
 ]
-exceptions = []
+exceptions = [
+  { crate = "epaint_default_fonts", allow = ["OFL-1.1", "Ubuntu-font-1.0"] },
+]
 
 [sources]
 unknown-registry = "deny"

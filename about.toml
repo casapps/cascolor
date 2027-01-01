@@ -24,3 +24,6 @@ accepted = [
 
 [private]
 ignore = false
+
+[epaint_default_fonts]
+accepted = ["OFL-1.1", "Ubuntu-font-1.0"]

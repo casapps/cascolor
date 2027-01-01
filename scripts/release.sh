@@ -31,14 +31,14 @@ __check_windows_imports() {
   imports="$(llvm23-objdump -p "$binary" | awk '/DLL Name:/ {print tolower($3)}')"
   for dependency in $imports; do
     case "$dependency" in
-    kernel32.dll | advapi32.dll | bcrypt.dll | bcryptprimitives.dll | ntdll.dll | user32.dll | gdi32.dll | shell32.dll | ole32.dll | oleaut32.dll | combase.dll | rpcrt4.dll | ws2_32.dll | ucrtbase.dll | msvcrt.dll | winmm.dll | version.dll | shcore.dll | dwmapi.dll | imm32.dll | opengl32.dll | uxtheme.dll)
-      ;;
-    api-ms-win-*.dll | ext-ms-win-*.dll)
-      ;;
-    *)
-      printf 'Unexpected Windows dependency in %s: %s\n' "$binary" "$dependency" >&2
-      return 1
-      ;;
+      kernel32.dll | advapi32.dll | bcrypt.dll | bcryptprimitives.dll | ntdll.dll | user32.dll | gdi32.dll | shell32.dll | shlwapi.dll | setupapi.dll | ole32.dll | oleaut32.dll | combase.dll | rpcrt4.dll | ws2_32.dll | ucrtbase.dll | msvcrt.dll | winmm.dll | version.dll | shcore.dll | dwmapi.dll | imm32.dll | opengl32.dll | uxtheme.dll)
+        ;;
+      api-ms-win-*.dll | ext-ms-win-*.dll)
+        ;;
+      *)
+        printf 'Unexpected Windows dependency in %s: %s\n' "$binary" "$dependency" >&2
+        return 1
+        ;;
     esac
   done
 }
@@ -51,11 +51,11 @@ __check_macos_dependencies() {
   dependencies="$(llvm23-otool -L "$binary" | sed -n '2,$s/ (compatibility.*//p')"
   for dependency in $dependencies; do
     case "$dependency" in
-    /System/Library/* | /usr/lib/*) ;;
-    *)
-      printf 'Unexpected macOS dependency in %s: %s\n' "$binary" "$dependency" >&2
-      return 1
-      ;;
+      /System/Library/* | /usr/lib/*) ;;
+      *)
+        printf 'Unexpected macOS dependency in %s: %s\n' "$binary" "$dependency" >&2
+        return 1
+        ;;
     esac
   done
 }
@@ -68,84 +68,41 @@ for target in \
   printf 'Building default artifact for %s\n' "$target"
   __build_default_target "$target"
   case "$target" in
-  x86_64-unknown-linux-musl) output="$project_name-linux-amd64" ;;
-  aarch64-unknown-linux-musl) output="$project_name-linux-arm64" ;;
-  x86_64-pc-windows-gnu) output="$project_name-windows-amd64.exe" ;;
-  aarch64-pc-windows-gnullvm) output="$project_name-windows-arm64.exe" ;;
-  x86_64-apple-darwin) output="$project_name-darwin-amd64" ;;
-  aarch64-apple-darwin) output="$project_name-darwin-arm64" ;;
-  x86_64-unknown-freebsd) output="$project_name-freebsd-amd64" ;;
+    x86_64-unknown-linux-musl) output="$project_name-linux-amd64" ;;
+    aarch64-unknown-linux-musl) output="$project_name-linux-arm64" ;;
+    x86_64-pc-windows-gnu) output="$project_name-windows-amd64.exe" ;;
+    aarch64-pc-windows-gnullvm) output="$project_name-windows-arm64.exe" ;;
+    x86_64-apple-darwin) output="$project_name-darwin-amd64" ;;
+    aarch64-apple-darwin) output="$project_name-darwin-arm64" ;;
+    x86_64-unknown-freebsd) output="$project_name-freebsd-amd64" ;;
   esac
   binary="$CARGO_TARGET_DIR/$target/release/$project_name"
   case "$target" in *windows*) binary="$binary.exe" ;; esac
   case "$target" in
-  *-unknown-linux-musl)
-    if readelf -d "$binary" | grep -q -- NEEDED || readelf -l "$binary" | grep -q -- INTERP; then
-      printf 'Unexpected dynamic dependency in %s\n' "$target" >&2
-      exit 1
-    fi
-    ;;
-  *-apple-darwin)
-    __check_macos_dependencies "$binary"
-    ;;
-  *-unknown-freebsd)
-    dependencies="$(readelf -d "$binary" | sed -n 's/.*Shared library: \[\([^]]*\)\].*/\1/p')"
-    for dependency in $dependencies; do
-      case "$dependency" in
-      libc.so.* | libthr.so.* | libm.so.* | libutil.so.* | libgcc_s.so.*) ;;
-      *)
-        printf 'Unexpected FreeBSD dependency in %s: %s\n' "$binary" "$dependency" >&2
+    *-unknown-linux-musl)
+      if readelf -d "$binary" | grep -q -- NEEDED || readelf -l "$binary" | grep -q -- INTERP; then
+        printf 'Unexpected dynamic dependency in %s\n' "$target" >&2
         exit 1
-        ;;
-      esac
-    done
-    ;;
-  *windows*)
-    __check_windows_imports "$binary"
-    ;;
-  esac
-  cp "$binary" "$release_dir/$output"
-done
-
-for target in \
-  x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu \
-  x86_64-pc-windows-gnu aarch64-pc-windows-gnullvm \
-  x86_64-apple-darwin aarch64-apple-darwin; do
-  printf 'Building GUI artifact for %s\n' "$target"
-  if [ "$target" = x86_64-pc-windows-gnu ]; then
-    cargo build --release --features gui --target "$target"
-  else
-    cargo zigbuild --release --features gui --target "$target"
-  fi
-  case "$target" in
-  x86_64-unknown-linux-gnu) output="$project_name-gui-linux-amd64" ;;
-  aarch64-unknown-linux-gnu) output="$project_name-gui-linux-arm64" ;;
-  x86_64-pc-windows-gnu) output="$project_name-gui-windows-amd64.exe" ;;
-  aarch64-pc-windows-gnullvm) output="$project_name-gui-windows-arm64.exe" ;;
-  x86_64-apple-darwin) output="$project_name-gui-darwin-amd64" ;;
-  aarch64-apple-darwin) output="$project_name-gui-darwin-arm64" ;;
-  esac
-  binary="$CARGO_TARGET_DIR/$target/release/$project_name"
-  case "$target" in *windows*) binary="$binary.exe" ;; esac
-  case "$target" in
-  *-unknown-linux-gnu)
-    dependencies="$(readelf -d "$binary" | sed -n 's/.*Shared library: \[\([^]]*\)\].*/\1/p')"
-    for dependency in $dependencies; do
-      case "$dependency" in
-      libc.so.6 | libm.so.6 | libdl.so.2 | libpthread.so.0 | librt.so.1 | libgcc_s.so.1 | ld-linux-x86-64.so.2 | ld-linux-aarch64.so.1) ;;
-      *)
-        printf 'Unexpected Linux GUI dependency in %s: %s\n' "$binary" "$dependency" >&2
-        exit 1
-        ;;
-      esac
-    done
-    ;;
-  *-apple-darwin)
-    __check_macos_dependencies "$binary"
-    ;;
-  *windows*)
-    __check_windows_imports "$binary"
-    ;;
+      fi
+      ;;
+    *-apple-darwin)
+      __check_macos_dependencies "$binary"
+      ;;
+    *-unknown-freebsd)
+      dependencies="$(readelf -d "$binary" | sed -n 's/.*Shared library: \[\([^]]*\)\].*/\1/p')"
+      for dependency in $dependencies; do
+        case "$dependency" in
+          libc.so.* | libthr.so.* | libm.so.* | libutil.so.* | libgcc_s.so.*) ;;
+          *)
+            printf 'Unexpected FreeBSD dependency in %s: %s\n' "$binary" "$dependency" >&2
+            exit 1
+            ;;
+        esac
+      done
+      ;;
+    *windows*)
+      __check_windows_imports "$binary"
+      ;;
   esac
   cp "$binary" "$release_dir/$output"
 done

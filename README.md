@@ -14,22 +14,22 @@ cascolor is a cross-platform color picker and converter for designers and develo
 - Convert and inspect HEX, RGB, HSL, HSV, CMYK, Lab, LCh, Luv, XYZ, Oklab, Oklch, and named CSS colors.
 - Copy color values and save recent selections locally.
 - Use dark, light, or automatic theme preferences.
-- Run on Linux, Windows, macOS, and FreeBSD. Linux and FreeBSD GUI sessions support X11 and Wayland.
+- Run on Linux, Windows, macOS, and FreeBSD. Linux GUI sessions support X11 and Wayland.
 - Select GUI, TUI, or CLI explicitly, or let cascolor choose an appropriate mode.
 
 ## Installation
 
-Download the matching binary from [the latest GitHub release](https://github.com/casapps/cascolor/releases/latest). The standard artifact includes the CLI and TUI; choose the `-gui-` artifact for the native desktop interface.
+Download the matching binary from [the latest GitHub release](https://github.com/casapps/cascolor/releases/latest). Each platform has one artifact containing its supported GUI, TUI, and CLI modes.
 
-| Platform | CLI and TUI | GUI |
-|---|---|---|
-| Linux x86_64 | [cascolor-linux-amd64](https://github.com/casapps/cascolor/releases/latest/download/cascolor-linux-amd64) | [cascolor-gui-linux-amd64](https://github.com/casapps/cascolor/releases/latest/download/cascolor-gui-linux-amd64) |
-| Linux ARM64 | [cascolor-linux-arm64](https://github.com/casapps/cascolor/releases/latest/download/cascolor-linux-arm64) | [cascolor-gui-linux-arm64](https://github.com/casapps/cascolor/releases/latest/download/cascolor-gui-linux-arm64) |
-| Windows x86_64 | [cascolor-windows-amd64.exe](https://github.com/casapps/cascolor/releases/latest/download/cascolor-windows-amd64.exe) | [cascolor-gui-windows-amd64.exe](https://github.com/casapps/cascolor/releases/latest/download/cascolor-gui-windows-amd64.exe) |
-| Windows ARM64 | [cascolor-windows-arm64.exe](https://github.com/casapps/cascolor/releases/latest/download/cascolor-windows-arm64.exe) | [cascolor-gui-windows-arm64.exe](https://github.com/casapps/cascolor/releases/latest/download/cascolor-gui-windows-arm64.exe) |
-| macOS x86_64 | [cascolor-darwin-amd64](https://github.com/casapps/cascolor/releases/latest/download/cascolor-darwin-amd64) | [cascolor-gui-darwin-amd64](https://github.com/casapps/cascolor/releases/latest/download/cascolor-gui-darwin-amd64) |
-| macOS ARM64 | [cascolor-darwin-arm64](https://github.com/casapps/cascolor/releases/latest/download/cascolor-darwin-arm64) | [cascolor-gui-darwin-arm64](https://github.com/casapps/cascolor/releases/latest/download/cascolor-gui-darwin-arm64) |
-| FreeBSD x86_64 | [cascolor-freebsd-amd64](https://github.com/casapps/cascolor/releases/latest/download/cascolor-freebsd-amd64) | Not available |
+| Platform | Artifact |
+|---|---|
+| Linux x86_64 | [cascolor-linux-amd64](https://github.com/casapps/cascolor/releases/latest/download/cascolor-linux-amd64) |
+| Linux ARM64 | [cascolor-linux-arm64](https://github.com/casapps/cascolor/releases/latest/download/cascolor-linux-arm64) |
+| Windows x86_64 | [cascolor-windows-amd64.exe](https://github.com/casapps/cascolor/releases/latest/download/cascolor-windows-amd64.exe) |
+| Windows ARM64 | [cascolor-windows-arm64.exe](https://github.com/casapps/cascolor/releases/latest/download/cascolor-windows-arm64.exe) |
+| macOS x86_64 | [cascolor-darwin-amd64](https://github.com/casapps/cascolor/releases/latest/download/cascolor-darwin-amd64) |
+| macOS ARM64 | [cascolor-darwin-arm64](https://github.com/casapps/cascolor/releases/latest/download/cascolor-darwin-arm64) |
+| FreeBSD x86_64 | [cascolor-freebsd-amd64](https://github.com/casapps/cascolor/releases/latest/download/cascolor-freebsd-amd64) |
 
 Verify downloads with the published `sha256.txt` or `sha512.txt` manifest.
 
@@ -68,7 +68,7 @@ The binary distribution is GPL-3.0-or-later; source files are MIT licensed. See 
 
 ## Docker
 
-Docker is required for development toolchains. You can also build the production image locally with `make docker` for the CLI/TUI, and use the development Compose services for X11 or Wayland GUI sessions. See [docker/README.md](docker/README.md) for socket forwarding and scoped X11 access.
+Docker is required for development toolchains. You can build the production image locally with `make docker`; the same binary provides GUI, TUI, and CLI modes supported by that platform. Use the development Compose services for X11 or Wayland GUI sessions. See [docker/README.md](docker/README.md) for socket forwarding and scoped X11 access.
 
 ## Usage
 
@@ -92,9 +92,9 @@ The GUI's About window and the TUI's `L` key open the embedded open-source licen
 
 ### GUI, TUI, and CLI modes
 
-On a local interactive desktop, the GUI-enabled artifact prefers the GUI when a display session is available. The standard CLI/TUI artifact uses a capable interactive terminal and reports `gui_unavailable` when GUI mode is forced. Both artifacts use the CLI for automation, redirected output, and plain or machine-readable requests. SSH and Mosh sessions do not auto-open a GUI. Use `--ui` to choose a mode explicitly.
+On a local interactive desktop, the platform artifact prefers the GUI when a supported display session is available. The same artifact uses a capable interactive terminal for TUI mode and handles automation, redirected output, and plain or machine-readable requests through the CLI. SSH and Mosh sessions do not auto-open a GUI. Use `--ui` to choose a mode explicitly.
 
-The GUI supports X11 and Wayland on Linux and FreeBSD. Wayland is preferred when both display variables are present; X11 remains available as a fallback. The `docker/` documentation describes scoped X11 authorization and Wayland socket forwarding for development runs.
+The Linux GUI supports X11 and Wayland. Wayland is preferred when both display variables are present; X11 remains available as a fallback. FreeBSD currently provides TUI and CLI modes. The `docker/` documentation describes scoped X11 authorization and Wayland socket forwarding for development runs.
 
 ### Languages and formatting
 
@@ -108,7 +108,7 @@ Example:
 
 ```toml
 color_history = []
-template_version = "0.0.202612301451"
+spec_version = "202612311725"
 
 [general]
 theme = "dark"
@@ -135,7 +135,24 @@ file = "app.log"
 file = "error.log"
 ```
 
-`template_version` records the AI.md specification version. A missing or older value than the reset cutoff causes the config to be backed up as `config.toml.bak` and recreated with defaults; config migrations are not performed. Unknown config keys are removed on load after a backup, with comments preserved. `general.theme` accepts `dark`, `light`, or `auto`. `ui.mode` accepts `auto`, `gui`, `tui`, or `cli`. Selection precedence is command-line `--ui`, `CASCOLOR_UI`, the config value, then automatic detection. Log files are stored in the platform's per-user log directory; rotated files are placed under `old/`, and rotation supports time and size limits with count or age retention. Color input is validated before conversion or storage. The app does not transmit color history or collect telemetry.
+`spec_version` records the effective specification timestamp. A first run records the current AI specification version, raised to a reset cutoff that has taken effect or a configured reset floor. Existing installations receive a new record only when reset. This release does not migrate settings: configure preferences again after updating. An existing installation recorded before `202612311725` is reset once at startup. A missing config file by itself does not make an installation a first run; the app also checks whether its data directory contains previously stored files. `--help`, `--version`, license output, and shell actions do not start reset processing.
+
+The reset runs without confirmation or a backup. It deletes the app-owned configuration, data (including color history and backups), cache, and logs. It keeps existing `ssl/`, `tor/`, and `i2p/` directories and a regular `audit.log`; symbolic links are removed without following them. Configured data paths outside the app-owned directory tree are left untouched and named in one warning. If the config file itself is outside the tree, it remains in place with its contents preserved except for the updated `spec_version` record. The previous updater binary beside the installed one stays in place. The warning records the old version, reset cutoff, and skipped paths. A startup lock prevents two instances from changing state at the same time. Later startups do not repeat a completed reset.
+
+`general.theme` accepts `dark`, `light`, or `auto`. `ui.mode` accepts `auto`, `gui`, `tui`, or `cli`. Selection precedence is command-line `--ui`, `CASCOLOR_UI`, the config value, then automatic detection. Log files are stored in the platform's per-user log directory; rotated files are placed under `old/`, and rotation supports time and size limits with count or age retention. Color input is validated before conversion or storage. The app does not transmit color history or collect telemetry.
+
+### Environment variables
+
+| Variable | Values and effect |
+|---|---|
+| `CASCOLOR_UI` | `auto`, `gui`, `tui`, or `cli`; `auto` selects automatically, while other values override `ui.mode` unless `--ui` is supplied. |
+| `CASCOLOR_THEME` | `dark`, `light`, or `auto`; overrides `general.theme`. |
+| `CASCOLOR_COLOR` | `auto` or a recognized true/false value (for example, `yes`/`on`/`true`/`1` or `no`/`off`/`false`/`0`); sets automatic, enabled, or plain color output. |
+| `CASCOLOR_HEADLESS` | A recognized true value disables automatic GUI selection. |
+| `CASCOLOR_DEBUG` | A recognized true value enables panic backtraces; `--debug` also enables them. |
+| `APP_UID`, `APP_GID` | Container-only numeric user and group IDs. Both must be set together when the container starts as root. |
+
+`LC_ALL`, `LC_MESSAGES`, and `LANG` select the first supported language in that order. `NO_COLOR`, `TERM`, `COLORTERM`, `CI`, `DISPLAY`, `WAYLAND_DISPLAY`, and SSH/Mosh session variables affect automatic UI selection and terminal behavior. `SHELL` selects the shell for completion initialization, and `XDG_RUNTIME_DIR` selects the Unix runtime directory when set.
 
 ## Development
 
@@ -156,7 +173,7 @@ Run the project quality gate inside Docker:
 make test
 ```
 
-This checks Rust formatting, Clippy, the workspace test suite, and generated API documentation. Release and CI checks also audit dependencies and licenses, verify attribution drift, check target linkage, and build the supported artifacts. GUI rendering and input can be smoke-tested without a desktop by using Xvfb for X11 and headless Sway with pixman for Wayland. Docker forwarding instructions for interactive X11 and Wayland sessions are in [docker/README.md](docker/README.md).
+This checks Rust formatting, Clippy, the workspace test suite, GUI startup, resize, pointer input and rendering on both X11 and headless Wayland, generated API documentation, dependency advisories, license policy, coverage and attribution drift. Release and CI checks also verify target linkage and build the supported artifacts. Docker forwarding instructions for interactive X11 and Wayland sessions are in [docker/README.md](docker/README.md).
 
 ## License
 

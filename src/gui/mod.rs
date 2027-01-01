@@ -2,9 +2,10 @@ mod app;
 mod eyedropper;
 
 use crate::config::Config;
-use eframe::egui;
 
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 pub fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
+    use eframe::egui;
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([520.0, 720.0])
@@ -24,4 +25,12 @@ pub fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
     )?;
 
     Ok(())
+}
+
+#[cfg(target_os = "linux")]
+mod linux;
+
+#[cfg(target_os = "linux")]
+pub fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
+    linux::run(config)
 }

@@ -2,7 +2,6 @@ use crate::DisplayInfo;
 use anyhow::{anyhow, Result};
 use libwayshot::WayshotConnection;
 use std::env::var_os;
-use xcb::{randr::Output, Xid};
 
 #[path = "linux.rs"]
 mod x11;
@@ -20,7 +19,7 @@ fn get_wayland_outputs() -> Result<Vec<DisplayInfo>> {
         .enumerate()
         .map(|(index, output)| DisplayInfo {
             id: index as u32 + 1,
-            raw_handle: Output::none(),
+            raw_handle: 0,
             x: output.logical_region.inner.position.x,
             y: output.logical_region.inner.position.y,
             width: output.logical_region.inner.size.width,

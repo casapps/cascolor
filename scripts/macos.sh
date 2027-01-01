@@ -8,9 +8,12 @@ BIN_NAME="cascolor"
 ARCH=$(uname -m)
 
 case "$ARCH" in
-    x86_64) BINARY_NAME="${BIN_NAME}-darwin-amd64" ;;
-    arm64|aarch64) BINARY_NAME="${BIN_NAME}-darwin-arm64" ;;
-    *) echo "Unsupported architecture: $ARCH"; exit 1 ;;
+  x86_64) BINARY_NAME="${BIN_NAME}-darwin-amd64" ;;
+  arm64 | aarch64) BINARY_NAME="${BIN_NAME}-darwin-arm64" ;;
+  *)
+    echo "Unsupported architecture: $ARCH"
+    exit 1
+    ;;
 esac
 
 echo "Installing cascolor for macOS ($ARCH)..."

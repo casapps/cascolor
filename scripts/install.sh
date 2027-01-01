@@ -22,33 +22,33 @@ OS=$(uname -s | tr '[:upper:]' '[:lower:]')
 ARCH=$(uname -m)
 
 case "$ARCH" in
-    x86_64|amd64)
-        ARCH="amd64"
-        ;;
-    aarch64|arm64)
-        ARCH="arm64"
-        ;;
-    *)
-        echo -e "${RED}Error: Unsupported architecture: $ARCH${NC}"
-        exit 1
-        ;;
+  x86_64 | amd64)
+    ARCH="amd64"
+    ;;
+  aarch64 | arm64)
+    ARCH="arm64"
+    ;;
+  *)
+    echo -e "${RED}Error: Unsupported architecture: $ARCH${NC}"
+    exit 1
+    ;;
 esac
 
 case "$OS" in
-    linux)
-        BINARY_NAME="${BIN_NAME}-linux-${ARCH}"
-        ;;
-    darwin)
-        OS="darwin"
-        BINARY_NAME="${BIN_NAME}-darwin-${ARCH}"
-        ;;
-    freebsd)
-        BINARY_NAME="${BIN_NAME}-freebsd-${ARCH}"
-        ;;
-    *)
-        echo -e "${RED}Error: Unsupported OS: $OS${NC}"
-        exit 1
-        ;;
+  linux)
+    BINARY_NAME="${BIN_NAME}-linux-${ARCH}"
+    ;;
+  darwin)
+    OS="darwin"
+    BINARY_NAME="${BIN_NAME}-darwin-${ARCH}"
+    ;;
+  freebsd)
+    BINARY_NAME="${BIN_NAME}-freebsd-${ARCH}"
+    ;;
+  *)
+    echo -e "${RED}Error: Unsupported OS: $OS${NC}"
+    exit 1
+    ;;
 esac
 
 echo "Detected platform: $OS-$ARCH"
@@ -60,8 +60,8 @@ echo "Fetching latest release..."
 LATEST=$(curl -s "https://api.github.com/repos/$REPO/releases/latest" | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
 
 if [ -z "$LATEST" ]; then
-    echo -e "${RED}Error: Could not fetch latest release${NC}"
-    exit 1
+  echo -e "${RED}Error: Could not fetch latest release${NC}"
+  exit 1
 fi
 
 echo -e "${GREEN}Latest version: $LATEST${NC}"
@@ -73,9 +73,9 @@ echo "Downloading from: $DOWNLOAD_URL"
 
 TMP_FILE=$(mktemp)
 if ! curl -sL "$DOWNLOAD_URL" -o "$TMP_FILE"; then
-    echo -e "${RED}Error: Failed to download binary${NC}"
-    rm -f "$TMP_FILE"
-    exit 1
+  echo -e "${RED}Error: Failed to download binary${NC}"
+  rm -f "$TMP_FILE"
+  exit 1
 fi
 
 # Make executable

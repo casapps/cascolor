@@ -8,9 +8,12 @@ BIN_NAME="cascolor"
 ARCH=$(uname -m)
 
 case "$ARCH" in
-    x86_64|amd64) BINARY_NAME="${BIN_NAME}-linux-amd64" ;;
-    aarch64|arm64) BINARY_NAME="${BIN_NAME}-linux-arm64" ;;
-    *) echo "Unsupported architecture: $ARCH"; exit 1 ;;
+  x86_64 | amd64) BINARY_NAME="${BIN_NAME}-linux-amd64" ;;
+  aarch64 | arm64) BINARY_NAME="${BIN_NAME}-linux-arm64" ;;
+  *)
+    echo "Unsupported architecture: $ARCH"
+    exit 1
+    ;;
 esac
 
 echo "Installing cascolor for Linux ($ARCH)..."
